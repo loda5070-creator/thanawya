@@ -577,7 +577,7 @@ function defaultState() {
 }
 
 let state = defaultState();
-const blankAsk = () => ({ subjectId: null, q: '', answer: '', busy: false, err: '', history: [] });
+const blankAsk = () => ({ subjectId: null, q: '', answer: '', busy: false, err: '', hint: '', lastKind: 'go', history: [] });
 let ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false, ask: blankAsk() };
 let helpShown = false;
 
@@ -914,11 +914,29 @@ function askTeacher(kind) {
   a.busy = true;
   render();
 
+  a.lastKind = kind;
+  askSend([{ role: 'system', content: teacherSystem(name) }].concat(a.history), name, kind, false);
+}
+
+/* طلب واحد للمدرس: مهلة 65 ثانية، تنبيه لو الخدمة اتأخرت،
+   وإعادة محاولة تلقائية لو الخدمة المجانية قالت استنى (رد واحد كل 45 ثانية لكل IP). */
+function askSend(msgs, name, kind, isRetry) {
+  const a = ui.ask;
+  a.busy = true;
+  a.hint = '';
+  if (!isRetry) a.err = '';
+  render();
+
   const url = (state.settings.aiUrl || '').trim() || TEACH_ENDPOINT;
-  const payload = { model: TEACH_MODEL, messages: [{ role: 'system', content: teacherSystem(name) }].concat(a.history) };
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+  const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const killer = ctl ? setTimeout(() => ctl.abort(), 65000) : null;
+  const slow = setTimeout(() => { if (a.busy) { a.hint = 'الخدمة بطيئة شوية… استحمل لحظة'; render(); } }, 12000);
+  const done = () => { clearTimeout(killer); clearTimeout(slow); };
+
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: TEACH_MODEL, messages: msgs }), signal: ctl ? ctl.signal : undefined })
     .then((r) => r.text().then((t) => ({ ok: r.ok, status: r.status, t: t })))
     .then((res) => {
+      done();
       let out = '';
       if (res.ok) {
         try {
@@ -926,18 +944,47 @@ function askTeacher(kind) {
           out = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || j.answer || j.text || j.content || '';
         } catch (e) { out = res.t; }
       }
+      if (!res.ok) {
+        const body = String(res.t || '');
+        const m = /retry after (\d+)\s*s/i.exec(body);
+        const limited = res.status === 402 || res.status === 429 || /FREE_LIMIT|free limit|rate limit/i.test(body);
+        if (limited && !isRetry) {
+          const wait = m ? Number(m[1]) : 45;
+          a.busy = true;
+          a.hint = '';
+          a.err = 'الخدمة المجانية بتسمح برد واحد كل 45 ثانية. هحاول لوحدي تاني بعد ' + wait + ' ثانية…';
+          render();
+          setTimeout(() => askSend(msgs, name, kind, true), (wait + 2) * 1000);
+          return;
+        }
+        a.busy = false;
+        a.err = limited
+          ? 'لسه الخدمة المجانية مقفولة مؤقتًا. استنى دقيقة واضغط «جرب تاني».'
+          : askErrorText(res.status, body) + ' (كود ' + res.status + ')';
+        render();
+        return;
+      }
       a.busy = false;
+      a.hint = '';
       if (out && String(out).trim()) {
         askUse();
         a.answer = String(out).trim();
         a.history = a.history.concat([{ role: 'assistant', content: a.answer }]);
         a.err = '';
       } else {
-        a.err = res.ok ? 'الخدمة ردت فاضي. جرب تاني.' : askErrorText(res.status, res.t);
+        a.err = 'الخدمة ردت فاضي. جرب تاني.';
       }
       render();
     })
-    .catch(() => { a.busy = false; a.err = askErrorText(0, ''); render(); });
+    .catch((err) => {
+      done();
+      a.busy = false;
+      a.hint = '';
+      a.err = (err && err.name === 'AbortError')
+        ? 'الخدمة خدت وقت أطول من دقيقة. جرب تاني.'
+        : 'مفيش اتصال بالخدمة. اتأكد من النت وجرب تاني.';
+      render();
+    });
 }
 
 /* الشرح بييجي نص عادي فيه **عريض** وسطور — بنعمله HTML آمن */
@@ -981,9 +1028,10 @@ function viewTeacher() {
     '<p class="tiny">الشرح محتاج نت. بصمة الامتحان والفخاخ شغالين أوفلاين عادي.</p></div>';
 
   if (a.err) html += '<div class="note" style="margin-top:12px"><div>' + esc(a.err) + '</div></div>';
+  if (a.err && !a.busy) html += '<button class="btn ghost wide" data-act="ask-retry" type="button">جرب تاني</button>';
 
   if (a.busy && !a.answer) {
-    html += '<div class="card" style="margin-top:12px"><p class="muted">بجهّز الشرح…</p></div>';
+    html += '<div class="card" style="margin-top:12px"><p class="muted">' + esc(a.hint || 'بجهّز الشرح…') + '</p></div>';
   }
 
   if (a.answer) {
@@ -1338,6 +1386,21 @@ function viewExam() {
   return html;
 }
 
+/* اختبار رابط خدمة الشرح: بيقول الحقيقة (كود الرد) بدل ما الطالب يخمّن */
+function testAiUrl() {
+  const url = (state.settings.aiUrl || '').trim() || TEACH_ENDPOINT;
+  toast('بنجرب الرابط…');
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: TEACH_MODEL, messages: [{ role: 'user', content: 'قول تم' }] }) })
+    .then((r) => r.text().then((t) => ({ s: r.status, ok: r.ok, t: t })))
+    .then((res) => {
+      if (res.ok) { toast('الرابط شغال ✓'); return; }
+      const body = String(res.t || '');
+      if (/FREE_LIMIT|free limit|retry after/i.test(body)) { toast('الرابط شغال، بس الخدمة المجانية بتسمح برد كل 45 ثانية (كود ' + res.s + ')'); return; }
+      toast('الرابط رجّع كود ' + res.s + ' — ' + body.replace(/\s+/g, ' ').slice(0, 70));
+    })
+    .catch(() => toast('الرابط مش راد خالص — اتأكد إنه صح وفيه نت'));
+}
+
 /* ---------------- المواد ---------------- */
 function viewSubjects() {
   let html = '<h3 class="sec-title">إنت في</h3><div class="card"><b>' + YEAR_NAME[state.year] + ' • ' + SYSTEMS[state.system].name + '</b>' +
@@ -1371,7 +1434,8 @@ function viewSubjects() {
   html += '<h3 class="sec-title">إعدادات</h3><div class="card">' +
     '<div class="field"><label>رابط خدمة الشرح</label>' +
     '<input type="url" data-act="ai-url" placeholder="https://..." value="' + esc(state.settings.aiUrl) + '" dir="ltr" /></div>' +
-    '<div class="muted small">اختياري — لو عندك بروكسي خاص للشرح حط رابطه هنا، وسيبه فاضي وهيوصل للخدمة المجانية.</div></div>';
+    '<div class="muted small">اختياري — لو عندك بروكسي خاص للشرح حط رابطه هنا، وسيبه فاضي وهيوصل للخدمة المجانية.</div>' +
+    '<button class="btn ghost wide" data-act="ai-test" type="button">اختبر الرابط</button></div>';
 
   html += '<div style="margin-top:18px"><button class="btn ghost wide" data-act="reset">امسح كل البيانات وابدأ من جديد</button></div>';
   return html;
@@ -1450,6 +1514,8 @@ function bind() {
     if (act === 'ask-go') { askTeacher('go'); return; }
     if (act === 'ask-simpler') { askTeacher('simpler'); return; }
     if (act === 'ask-new') { askTeacher('new'); return; }
+    if (act === 'ask-retry') { askTeacher(ui.ask.lastKind || 'go'); return; }
+    if (act === 'ai-test') { testAiUrl(); return; }
     if (act === 'exam') { ui.examSubject = btn.dataset.subject; ui.view = 'exam'; render(); return; }
     if (act === 'planmore') { ui.planAll = !ui.planAll; render(); return; }
     if (act === 'replan') { replan(false); render(); return; }

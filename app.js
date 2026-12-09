@@ -1627,7 +1627,8 @@ function bind() {
     if (act === 'ask-new') { askTeacher('new'); return; }
     if (act === 'ask-retry') { askTeacher(ui.ask.lastKind || 'go'); return; }
     if (act === 'quiz-start') {
-      if (!ui.quiz.subjectId) ui.quiz.subjectId = ui.ask.subjectId;
+      if (ui.view === 'teacher') { ui.quiz.subjectId = ui.ask.subjectId; ui.quiz.items = []; ui.quiz.picks = {}; ui.quiz.graded = false; ui.quiz.err = ''; }
+      ui.view = 'quiz';
       quizStart(); return;
     }
     if (act === 'quiz-pick') {

@@ -1012,7 +1012,8 @@ function viewExam() {
   html += '<div class="ex-head"><div class="ex-big">' + ex.total + '</div><div><b>' + esc(s.name) + '</b>' +
     '<div class="small muted">' + esc(ex.spec) + '</div></div></div>';
   html += '<p class="src">' + esc(ex.coverage) + '</p>';
-  html += '<h3 class="sec-title">الدرجات على الفروع</h3><div class="card">' + (function () {
+  const brTitle = ex.branches.every((b) => b.marks != null) ? 'الدرجات على الفروع' : 'عدد الأسئلة على الفروع';
+  html += '<h3 class="sec-title">' + brTitle + '</h3><div class="card">' + (function () {
     const val = (b) => (b.marks != null ? b.marks : b.q);
     const denom = ex.branches.reduce((a, b) => a + val(b), 0) || 1;
     return ex.branches.map((b) => {

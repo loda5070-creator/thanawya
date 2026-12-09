@@ -1584,7 +1584,9 @@ function renderOnboard() {
   // confirm
   box.innerHTML = '<button class="back" data-act="back" type="button">رجوع</button>' +
     '<h1 class="q-title">دي موادك؟</h1>' +
-    '<p class="q-sub">' + YEAR_NAME[state.year] + ' • ' + SYSTEMS[state.system].name + ' • ' + (CURRICULUM[state.year][state.system][state.track] || {}).name + '</p>' +
+    '<p class="q-sub">' + YEAR_NAME[state.year] +
+      (String(SYSTEMS[state.system].name).indexOf('الثانوية العامة') === 0 ? '' : ' • ' + SYSTEMS[state.system].name) +
+      ' • ' + ((CURRICULUM[state.year][state.system][state.track] || {}).name || '') + '</p>' +
     '<div class="chips">' + state.subjects.map((s) => '<span class="chip2">' + esc(s.name) + '</span>').join('') + '</div>' +
     '<button class="big-btn" data-act="finish" type="button">ذاكر النهاردة</button>' +
     '<p class="tiny">تقدر تعدّل المواد وتضيف مادة وتحدد مواعيد الامتحانات من صفحة المواد بعد كده.</p>';

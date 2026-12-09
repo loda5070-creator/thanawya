@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0d6b5f" />
+<meta name="description" content="خطة مذاكرة يومية ومراجعة للثانوية العامة والبكالوريا." />
+<title>مذاكرتي</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="icon.svg" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="مذاكرتي" />
+<link rel="stylesheet" href="styles.css?v=5" />
+</head>
+<body>
+<div class="app">
+
+  <div id="offline-bar" class="offline-bar" hidden>انت أوفلاين — الجدول والمؤقت شغالين عادي</div>
+
+  <section id="onboard" class="onboard" hidden>
+    <div class="onboard-inner" id="onboard-inner"></div>
+  </section>
+
+  <main id="main" class="main" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="26" height="26"><rect x="3" y="3" width="42" height="42" rx="12" fill="#0d6b5f"/><path d="M15 25.5l5.5 5.5L33 19" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        </span>
+        <span>مذاكرتي</span>
+      </div>
+      <div class="topbar-meta" id="topbar-meta"></div>
+    </header>
+    <div id="view" class="view"></div>
+  </main>
+
+  <nav id="tabbar" class="tabbar" hidden>
+    <button class="tab" data-view="today" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+      <span>النهاردة</span>
+    </button>
+    <button class="tab" data-view="plan" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="3.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="3.5" cy="18" r="1.3" fill="currentColor" stroke="none"/></svg>
+      <span>الجدول</span>
+    </button>
+    <button class="tab" data-view="timer" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9.5V13l2.5 1.7M9 2h6"/></svg>
+      <span>المؤقت</span>
+    </button>
+    <button class="tab" data-view="revision" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 016.5 3H19v15H6.5A2.5 2.5 0 004 20.5z"/><path d="M9 8h6M9 12h4"/></svg>
+      <span>المراجعة</span>
+    </button>
+    <button class="tab" data-view="subjects" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+      <span>المواد</span>
+    </button>
+  </nav>
+
+  <div id="toast" class="toast" hidden></div>
+</div>
+<script src="app.js?v=10"></script>
+</body>
+</html>

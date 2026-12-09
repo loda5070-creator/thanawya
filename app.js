@@ -1624,6 +1624,7 @@ function render() {
   else if (ui.view === 'timer') v.innerHTML = viewTimer();
   else if (ui.view === 'revision') v.innerHTML = viewRevision();
   else if (ui.view === 'exam') v.innerHTML = viewExam();
+  else if (ui.view === 'lesson') v.innerHTML = viewLesson();
   else if (ui.view === 'teacher') v.innerHTML = viewTeacher();
   else if (ui.view === 'quiz') v.innerHTML = viewQuiz();
   else if (ui.view === 'exmode') v.innerHTML = viewExamMode();
@@ -1889,6 +1890,12 @@ function viewRevision() {
     '<span class="ready-mini"><i class="' + x.r.cls + '" style="width:' + Math.round(x.ratio * 100) + '%"></i></span>' +
     '<span class="ready-tag ' + x.r.cls + '">' + x.r.label + '</span></div>').join('') + '</div>';
 
+  const withLessons = state.subjects.filter((s) => lessonsFor(s.name).length);
+  if (withLessons.length) {
+    html += '<h3 class="sec-title">دروس جاهزة</h3><div class="card">' +
+      withLessons.map((s) => '<div class="ready-row"><span class="ready-name">' + esc(s.name) + ' — ' + lessonsFor(s.name).length + ' درس</span>' +
+        '<button class="btn ghost" data-act="lesson-list" data-id="' + s.id + '" type="button">افتح</button></div>').join('') + '</div>';
+  }
   html += '<h3 class="sec-title">بصمة الامتحان لكل مادة</h3>';
   state.subjects.forEach((s) => {
     const ex = examFor(s.name);
@@ -1980,6 +1987,44 @@ function testAiUrl() {
     .catch(() => toast('الرابط مش راد خالص — اتأكد إنه صح وفيه نت'));
 }
 
+/* ---------------- الدروس ---------------- */
+function lessonsFor(name) { return (typeof LESSONS !== 'undefined' && LESSONS[name]) || []; }
+function viewLesson() {
+  const L = ui.lesson || { subjectId: null, i: -1 };
+  const s = L.subjectId ? subById(L.subjectId) : null;
+  if (!s) return '<div class="card"><p class="muted">اختار مادة الأول.</p></div>';
+  const list = lessonsFor(s.name);
+  if (L.i < 0) {
+    let h = '<button class="back" data-act="lesson-back" type="button">رجوع</button>' +
+      '<h3 class="sec-title">دروس ' + esc(s.name) + '</h3>';
+    if (!list.length) {
+      return h + '<div class="card"><p class="muted">مفيش دروس جاهزة للمادة دي عندنا لسه. مش بنكتب شرح من غير نص رسمي من الكتاب.</p></div>';
+    }
+    return h + '<div class="card">' + list.map((x, i) =>
+      '<div class="ready-row"><span class="ready-name">' + esc(x.title) + '</span>' +
+      '<button class="btn ghost" data-act="lesson-open" data-id="' + s.id + '" data-i="' + i + '" type="button">افتح</button></div>').join('') + '</div>';
+  }
+  const x = list[L.i];
+  if (!x) return '<div class="card"><p class="muted">الدرس مش موجود.</p></div>';
+  const src = (typeof LESSON_SOURCES !== 'undefined' && LESSON_SOURCES[x.src]) || null;
+  let h = '<button class="back" data-act="lesson-list" data-id="' + s.id + '" type="button">كل دروس ' + esc(s.name) + '</button>' +
+    '<div class="hero"><div class="hero-top"><div><div class="hero-date">' + esc(x.unit || '') + '</div>' +
+    '<div class="hero-title">' + esc(x.title) + '</div>' +
+    (x.by ? '<div class="hero-sub">' + esc(x.by) + '</div>' : '') + '</div></div></div>' +
+    '<div class="card"><p class="small">' + esc(x.gist) + '</p></div>' +
+    '<h3 class="sec-title">أهم النقط</h3><div class="card">' +
+    x.points.map((t) => '<p class="small">• ' + esc(t) + '</p>').join('') + '</div>';
+  if (x.terms && x.terms.length) h += '<h3 class="sec-title">مصطلحات</h3><div class="card">' +
+    x.terms.map((t) => '<p class="small"><b>' + esc(t.t) + ':</b> ' + esc(t.d) + '</p>').join('') + '</div>';
+  if (x.qs && x.qs.length) h += '<h3 class="sec-title">جرّب نفسك</h3>' +
+    x.qs.map((q) => '<div class="day rev"><div class="day-h"><span class="day-d">' + esc(q.q) + '</span></div>' +
+      '<p class="muted small">' + esc(q.a) + '</p></div>').join('');
+  h += '<div class="card"><div class="small muted">المصدر: ' + esc(src ? src.book : '') + ' — صفحة ' + esc(x.pages || '') +
+    (src ? '<br><a href="' + src.url + '" target="_blank" rel="noopener" dir="ltr">الكتاب الرسمي (PDF)</a>' : '') +
+    '</div><p class="tiny">ده ملخص بكلماتنا من الكتاب الرسمي، مش نقل حرفي منه.</p></div>';
+  return h;
+}
+
 /* كل المواد اللي التطبيق يعرفها: مواد المناهج + اللي عندنا لها بصمة أو أسئلة + مواد بنسمعها في المدارس.
    الاختيار اليدوي بيغلب مواد الشعبة، عشان أي طالب يقدر يضيف مادة مش في قايمة شعبه. */
 const EXTRA_SUBJECTS = ['التربية الدينية', 'اللغة الأجنبية الثانية', 'العلوم المتكاملة', 'علم النفس والاجتماع',
@@ -2030,7 +2075,9 @@ function viewSubjects() {
       '<div class="sub-fields">' +
       '<div class="field"><label>الوزن</label><input type="number" inputmode="numeric" data-act="sub-marks" data-id="' + s.id + '" value="' + (s.marks || 60) + '" /></div>' +
       '<div class="field" style="flex:1.6"><label>تاريخ الامتحان</label><input type="date" data-act="sub-exam" data-id="' + s.id + '" value="' + (s.exam || '') + '" /></div>' +
-      '</div><p class="tiny">' + subStatus(s) + '</p></div>';
+      '</div><p class="tiny">' + subStatus(s) + '</p>' +
+      (lessonsFor(s.name).length ? '<button class="btn ghost wide" data-act="lesson-list" data-id="' + s.id + '" style="margin-top:8px" type="button">دروس المادة (' + lessonsFor(s.name).length + ')</button>' : '') +
+      '</div>';
   });
   html += '<button class="btn ghost wide" data-act="sub-add">+ ضيف مادة</button>';
   if (ui.addPick) {
@@ -2262,6 +2309,9 @@ function bind() {
       if (!state.timer) tStart('work', ui.timerSubject); else render();
       return;
     }
+    if (act === 'lesson-list') { ui.lesson = { subjectId: btn.dataset.id, i: -1 }; ui.view = 'lesson'; render(); return; }
+    if (act === 'lesson-open') { ui.lesson = { subjectId: btn.dataset.id, i: Number(btn.dataset.i) || 0 }; ui.view = 'lesson'; render(); return; }
+    if (act === 'lesson-back') { ui.view = 'subjects'; render(); return; }
     if (act === 'sub-del') {
       state.subjects = state.subjects.filter((s) => s.id !== btn.dataset.id);
       replan(true); render(); return;

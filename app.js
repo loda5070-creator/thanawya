@@ -571,6 +571,7 @@ function defaultState() {
     timer: null,
     ask: { day: '', used: 0 },
     exam: null,
+    cache: {},
     ready: false,
     helpSeen: false
   };
@@ -823,6 +824,34 @@ function beep() {
    - في حد يومي لكل جهاز عشان الحصة المجانية متخلصش بسرعة. */
 const TEACH_ENDPOINT = 'https://text.pollinations.ai/openai';
 const TEACH_MODEL = 'openai';
+
+/* كاش الإجابات: نفس السؤال لنفس المادة بيترد من الموبايل على طول من غير نت،
+   ومش بيتحسب على حد الأسئلة اليومي. محفوظ في نفس بيانات التطبيق، وبنسيب آخر 80 إجابة. */
+function cacheKey(msgs, name) {
+  let last = '';
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i] && msgs[i].role === 'user') { last = String(msgs[i].content || ''); break; }
+  }
+  const norm = String(name || '') + '|' + last.trim().replace(/\s+/g, ' ').toLowerCase();
+  let h = 0;
+  for (let i = 0; i < norm.length; i++) { h = (h * 31 + norm.charCodeAt(i)) | 0; }
+  return 'c' + Math.abs(h);
+}
+function cacheGet(msgs, name) {
+  const c = state.cache && state.cache[cacheKey(msgs, name)];
+  return c && c.a ? String(c.a) : '';
+}
+function cachePut(msgs, name, answer) {
+  if (!state.cache) state.cache = {};
+  const k = cacheKey(msgs, name);
+  state.cache[k] = { a: String(answer), t: Date.now() };
+  const keys = Object.keys(state.cache);
+  if (keys.length > 80) {
+    keys.sort((x, y) => (state.cache[x].t || 0) - (state.cache[y].t || 0));
+    keys.slice(0, keys.length - 80).forEach((k2) => { delete state.cache[k2]; });
+  }
+  save();
+}
 const TEACH_DAILY = 25;
 
 function askLeft() {
@@ -909,6 +938,15 @@ function askTeacher(kind) {
     if (askLeft() <= 0) { a.err = 'خلص حد النهاردة (' + TEACH_DAILY + ' سؤال). بكرة يرجع تاني.'; render(); return; }
     a.history = [{ role: 'user', content: q }];
     a.err = '';
+    const hit = cacheGet([{ role: 'user', content: q }], name);
+    if (hit) {
+      a.busy = false;
+      a.answer = hit;
+      a.hint = 'دي إجابة محفوظة عندك من قبل، فوريّة ومن غير نت. لو عايز شرح جديد اضغط «مفهمتش بسّطها أكتر».';
+      a.history = a.history.concat([{ role: 'assistant', content: hit }]);
+      render();
+      return;
+    }
   }
   a.answer = kind === 'simpler' ? a.answer : '';
   a.busy = true;
@@ -920,7 +958,8 @@ function askTeacher(kind) {
 
 /* طلب واحد للمدرس: مهلة 65 ثانية، تنبيه لو الخدمة اتأخرت،
    وإعادة محاولة تلقائية لو الخدمة المجانية قالت استنى (رد واحد كل 45 ثانية لكل IP). */
-function askSend(msgs, name, kind, isRetry) {
+function askSend(msgs, name, kind, isRetry, attempt) {
+  const tries = attempt || 0;
   const a = ui.ask;
   a.busy = true;
   a.hint = '';
@@ -948,13 +987,13 @@ function askSend(msgs, name, kind, isRetry) {
         const body = String(res.t || '');
         const m = /retry after (\d+)\s*s/i.exec(body);
         const limited = res.status === 402 || res.status === 429 || /FREE_LIMIT|free limit|rate limit/i.test(body);
-        if (limited && !isRetry) {
-          const wait = m ? Number(m[1]) : 45;
+        if (limited && tries < 2) {
+          const wait = (m ? Number(m[1]) : 45) + tries * 20;
           a.busy = true;
           a.hint = '';
-          a.err = 'الخدمة المجانية بتسمح برد واحد كل 45 ثانية. هحاول لوحدي تاني بعد ' + wait + ' ثانية…';
+          a.err = 'الخدمة عليها زحمة دلوقتي. بحاول لوحدي تاني بعد ' + wait + ' ثانية… (محاولة ' + (tries + 2) + ' من 3)';
           render();
-          setTimeout(() => askSend(msgs, name, kind, true), (wait + 2) * 1000);
+          setTimeout(() => askSend(msgs, name, kind, true, tries + 1), (wait + 2) * 1000);
           return;
         }
         a.busy = false;
@@ -968,6 +1007,7 @@ function askSend(msgs, name, kind, isRetry) {
       a.hint = '';
       if (out && String(out).trim()) {
         askUse();
+        cachePut(msgs, name, String(out).trim());
         a.answer = String(out).trim();
         a.history = a.history.concat([{ role: 'assistant', content: a.answer }]);
         a.err = '';
@@ -1204,7 +1244,7 @@ function viewTeacher() {
   let html = '<div class="hero"><div class="hero-top"><div><div class="hero-date">المدرس</div>' +
     '<div class="hero-title">اسأل وأنا أشرحلك</div>' +
     '<div class="hero-sub">بيشرح من بصمة امتحان مادتك، ومش بيخرج عن المنهج</div></div>' +
-    '<span class="chip">فاضلك ' + askLeft() + ' سؤال النهاردة</span></div></div>';
+    '<span class="chip">فاضلك ' + askLeft() + ' سؤال النهاردة (على جهازك)</span></div></div>';
 
   html += '<div class="card"><div class="small muted" style="margin-bottom:8px">اختار المادة</div>' +
     '<div class="chips" style="margin-bottom:0">' +
@@ -1591,6 +1631,7 @@ function viewExam() {
   if (ex.caveat) html += '<div class="note"><div>' + esc(ex.caveat) + '</div></div>';
   html += '<button class="btn ghost wide" data-act="ask-from-exam" data-id="' + s.id + '" type="button">مش فاهم حاجة؟ اسأل المدرس</button>' +
     '<button class="btn ghost wide" data-act="exam-start" data-id="' + s.id + '" type="button">جو الامتحان (' + examMinutes(ex) + ' دقيقة بعداد)</button>' +
+    '<div style="height:70px"></div>' +
     '<button class="fab-ask" data-act="ask-here" type="button">اسأل المدرس</button>';
   return html;
 }

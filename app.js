@@ -1435,11 +1435,21 @@ function examMinutes(ex) {
   return m ? Number(m[1]) : 180;
 }
 
+/* الورقة بتتاخد من بنك أسئلة المادة نفسها: سؤال ورا سؤال بعداد، وتصحيح في الآخر. */
+function examPaperSize(ex, deckLen) {
+  const m = /(\d+)\s*سؤال/.exec((ex && ex.spec) || '');
+  const want = m ? Number(m[1]) : deckLen;
+  return Math.max(1, Math.min(deckLen, want, 20));
+}
+
 function examStart(subjectId) {
   const s = subById(subjectId);
   const ex = examFor(s.name);
   if (!ex) { toast('مفيش ورقة للمادة دي'); return; }
-  state.exam = { subjectId: s.id, name: s.name, start: Date.now(), minutes: examMinutes(ex), total: ex.total };
+  const deck = bankFor(s.name);
+  if (!deck.length) { toast('بنك أسئلة المادة دي لسه بيتجمع، فمفيش ورقة جاهزة'); return; }
+  const paper = shuffleBank(deck).slice(0, examPaperSize(ex, deck.length));
+  state.exam = { subjectId: s.id, name: s.name, start: Date.now(), minutes: examMinutes(ex), total: ex.total, deck: paper, picks: {}, i: 0 };
   ui.examDone = null;
   ui.view = 'exmode';
   save(); render();
@@ -1449,34 +1459,71 @@ function examFinish(auto) {
   const e = state.exam;
   if (!e) return;
   const used = Math.max(1, Math.min(e.minutes, Math.round((Date.now() - e.start) / 60000)));
+  const deck = e.deck || [];
+  const n = deck.length;
+  let right = 0;
+  const wrong = [];
+  deck.forEach((q, i) => {
+    const p = e.picks ? e.picks[i] : null;
+    if (p === q.a) { right++; return; }
+    wrong.push({ q: q.q, pick: (p == null ? '' : q.o[p]), correct: q.o[q.a], src: q.src });
+  });
+  const score = n ? Math.round((right / n) * e.total) : 0;
+  /* «ضعيف فين» بيتقرا من الأسئلة الغلط بس، واسم النمط جاي من المرجع نفسه */
+  const weak = [];
+  wrong.forEach((w) => { if (w.src && weak.indexOf(w.src) < 0) weak.push(w.src); });
   state.exam = null;
   save();
-  ui.examDone = { name: e.name, used: used, minutes: e.minutes, auto: !!auto };
+  ui.examDone = { name: e.name, used: used, minutes: e.minutes, auto: !!auto, total: e.total, score: score, right: right, n: n, wrong: wrong, weak: weak };
   render();
 }
 
 function viewExamMode() {
   if (ui.examDone) {
     const d = ui.examDone;
-    return '<div class="hero"><div class="hero-top"><div><div class="hero-date">خلصت</div>' +
+    let h = '<div class="hero"><div class="hero-top"><div><div class="hero-date">خلصت الورقة</div>' +
       '<div class="hero-title">' + esc(d.name) + '</div></div></div></div>' +
       '<div class="card" style="margin-top:12px">' +
+      '<div class="row total"><span class="row-k">درجتك</span><span class="row-v">' + d.score + ' من ' + d.total + '</span></div>' +
+      '<div class="row"><span class="row-k">إجابات صح</span><span class="row-v">' + d.right + ' من ' + d.n + '</span></div>' +
       '<div class="row"><span class="row-k">الوقت اللي قعدته</span><span class="row-v">' + d.used + ' دقيقة</span></div>' +
-      '<div class="row"><span class="row-k">وقت الورقة</span><span class="row-v">' + d.minutes + ' دقيقة</span></div>' +
-      '<div class="row total"><span class="row-k">' + (d.auto ? 'الوقت خلص' : 'سلّمت بإيدك') + '</span>' +
-      '<span class="row-v">' + (d.auto ? 'زي اللجنة بالظبط' : 'تمام') + '</span></div></div>' +
-      '<button class="big-btn" data-act="exam-again" type="button">امتحان تاني</button>' +
+      '<div class="row"><span class="row-k">وقت الورقة</span><span class="row-v">' + d.minutes + ' دقيقة</span></div></div>';
+    if (d.wrong.length) {
+      h += '<h3 class="sec-title">إنت ضعيف فين</h3><div class="card">' +
+        d.weak.map((w) => '<div class="wx-line">' + esc(w) + '</div>').join('') +
+        '<p class="small muted" style="margin-top:8px">الضعف ده متجمع من الأسئلة اللي غلطت فيها بس.</p></div>';
+      h += '<h3 class="sec-title">الأسئلة الغلط (' + d.wrong.length + ')</h3>' +
+        d.wrong.map((w) => '<div class="day rev"><div class="day-h"><span class="day-d">' + esc(w.q) + '</span></div>' +
+          '<p class="small">إجابتك: ' + (w.pick ? esc(w.pick) : 'سايب') + '</p>' +
+          '<p class="small">الإجابة الصح: <b>' + esc(w.correct) + '</b></p></div>').join('');
+    } else {
+      h += '<div class="note"><div><b>الورقة كلها صح. مفيش نقطة ضعف في الورقة دي.</b></div></div>';
+    }
+    return h + '<button class="big-btn" data-act="exam-again" type="button" style="margin-top:12px">امتحان تاني</button>' +
       '<button class="btn ghost wide" data-act="goto" data-view="revision" type="button">رجوع للمراجعة</button>';
   }
   const e = state.exam;
   if (!e) return '<div class="card"><p class="muted">اختار مادة من شاشة بصمة الامتحان وابدأ من هناك.</p></div>';
-  return '<div class="exam-box">' +
+  const deck = e.deck || [];
+  const i = clamp(Number(e.i) || 0, 0, deck.length - 1);
+  const it = deck[i] || { q: '', o: [] };
+  const pick = e.picks ? e.picks[i] : null;
+  const answered = e.picks ? Object.keys(e.picks).length : 0;
+  let html = '<div class="exam-box">' +
     '<div class="exam-name">' + esc(e.name) + '</div>' +
     '<div class="exam-clock" id="ex-clock">--:--</div>' +
-    '<div class="exam-meta">' + e.total + ' درجة • ' + e.minutes + ' دقيقة</div>' +
-    '<p class="small muted" style="margin-top:10px">وضع اللجنة: مفيش شرح ومفيش مساعدة. زي الامتحان بالظبط.</p>' +
-    '<button class="big-btn" data-act="exam-submit" type="button">خلاص، سلمت</button>' +
+    '<div class="exam-meta">' + deck.length + ' سؤال • ' + e.total + ' درجة • ' + e.minutes + ' دقيقة</div>' +
+    '</div>' +
+    '<div class="drill-top"><span class="chip">سؤال ' + (i + 1) + ' من ' + deck.length + '</span>' +
+    '<span class="chip">جاوبت ' + answered + '</span></div>' +
+    '<div class="drill-card"><div class="drill-q">' + esc(it.q) + '</div>' +
+    it.o.map((o, j) => '<button class="opt' + (pick === j ? ' sel' : '') + '" data-act="exam-pick" data-o="' + j + '" type="button">' + esc(o) + '</button>').join('') +
     '</div>';
+  html += '<div class="drill-btns" style="margin-top:12px">' +
+    (i > 0 ? '<button class="btn ghost wide" data-act="exam-prev" type="button">السؤال اللي فات</button>' : '') +
+    (i < deck.length - 1 ? '<button class="big-btn" data-act="exam-next" type="button">السؤال اللي بعده</button>' : '') +
+    '<button class="btn ghost wide" data-act="exam-submit" type="button">خلاص، سلمت</button></div>';
+  return html;
 }
 
 /* ---------------- اختبرني: 3 أسئلة على نمط الامتحان + تصحيح فوري ----------------
@@ -2385,6 +2432,22 @@ function bind() {
       return;
     }
     if (act === 'exam-start') { examStart(btn.dataset.id); return; }
+    if (act === 'exam-pick') {
+      if (!state.exam) return;
+      const i = clamp(Number(state.exam.i) || 0, 0, (state.exam.deck || []).length - 1);
+      state.exam.picks[i] = Number(btn.dataset.o);
+      save(); render(); return;
+    }
+    if (act === 'exam-next') {
+      if (!state.exam) return;
+      state.exam.i = clamp((Number(state.exam.i) || 0) + 1, 0, (state.exam.deck || []).length - 1);
+      save(); render(); return;
+    }
+    if (act === 'exam-prev') {
+      if (!state.exam) return;
+      state.exam.i = clamp((Number(state.exam.i) || 0) - 1, 0, (state.exam.deck || []).length - 1);
+      save(); render(); return;
+    }
     if (act === 'exam-submit') { examFinish(false); return; }
     if (act === 'exam-again') { ui.examDone = null; render(); return; }
     if (act === 'ask-from-quiz') { ui.ask = blankAsk(); ui.ask.subjectId = ui.quiz.subjectId; ui.view = 'teacher'; render(); return; }

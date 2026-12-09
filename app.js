@@ -1079,7 +1079,13 @@ function quizStart() {
       clearTimeout(killer);
       q.busy = false;
       if (!res.ok) { q.err = 'مش عارف أجهز الأسئلة دلوقتي. جرب تاني بعد دقيقة.'; render(); return; }
-      const items = parseQuiz(res.t);
+      /* الرد بييجي جوه choices[0].message.content، فبنطلعه الأول وبعدين نفك الـJSON */
+      let body = res.t;
+      try {
+        const j = JSON.parse(res.t);
+        body = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || j.text || j.content || res.t;
+      } catch (e) {}
+      const items = parseQuiz(body);
       if (!items.length) { q.err = 'الأسئلة رجعت مش مفهومة. جرب تاني.'; render(); return; }
       q.items = items.slice(0, 3);
       render();

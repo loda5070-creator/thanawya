@@ -1988,7 +1988,11 @@ function testAiUrl() {
 }
 
 /* ---------------- الدروس ---------------- */
-function lessonsFor(name) { return (typeof LESSONS !== 'undefined' && LESSONS[name]) || []; }
+/* الدروس مربوطة بالسنة والمادة مع بعض: العربي في أولى غير العربي في تالتة. */
+function lessonsFor(name) {
+  if (typeof LESSONS === 'undefined' || !state.year) return [];
+  return LESSONS[state.year + ':' + name] || [];
+}
 function viewLesson() {
   const L = ui.lesson || { subjectId: null, i: -1 };
   const s = L.subjectId ? subById(L.subjectId) : null;

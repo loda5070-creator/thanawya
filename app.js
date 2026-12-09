@@ -570,6 +570,7 @@ function defaultState() {
     planDay: null,
     timer: null,
     ask: { day: '', used: 0 },
+    exam: null,
     ready: false,
     helpSeen: false
   };
@@ -577,7 +578,7 @@ function defaultState() {
 
 let state = defaultState();
 const blankAsk = () => ({ subjectId: null, q: '', answer: '', busy: false, err: '', hint: '', lastKind: 'go', history: [] });
-let ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false, ask: blankAsk(), quiz: { items: [], picks: {}, busy: false, graded: false, err: '', subjectId: null } };
+let ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false, ask: blankAsk(), examDone: null, quiz: { items: [], picks: {}, busy: false, graded: false, err: '', subjectId: null } };
 let helpShown = false;
 
 function load() {
@@ -1019,6 +1020,63 @@ function refCard(name) {
 }
 
 
+
+/* ---------------- جو الامتحان: عدّاد بلجنة، من غير مساعدة ----------------
+   الوقت بيتحسب من ساعة الموبايل (start)، فلو الشاشة قفلت أو الصفحة اتعملها reload العدّاد بيكمل صح. */
+let exTimer = null;
+
+function examMinutes(ex) {
+  const spec = (ex && ex.spec) || '';
+  const h = /(\d+)\s*ساع/.exec(spec);
+  if (h) return Number(h[1]) * 60;
+  const m = /(\d+)\s*دقيق/.exec(spec);
+  return m ? Number(m[1]) : 180;
+}
+
+function examStart(subjectId) {
+  const s = subById(subjectId);
+  const ex = examFor(s.name);
+  if (!ex) { toast('مفيش ورقة للمادة دي'); return; }
+  state.exam = { subjectId: s.id, name: s.name, start: Date.now(), minutes: examMinutes(ex), total: ex.total };
+  ui.examDone = null;
+  ui.view = 'exmode';
+  save(); render();
+}
+
+function examFinish(auto) {
+  const e = state.exam;
+  if (!e) return;
+  const used = Math.max(1, Math.min(e.minutes, Math.round((Date.now() - e.start) / 60000)));
+  state.exam = null;
+  save();
+  ui.examDone = { name: e.name, used: used, minutes: e.minutes, auto: !!auto };
+  render();
+}
+
+function viewExamMode() {
+  if (ui.examDone) {
+    const d = ui.examDone;
+    return '<div class="hero"><div class="hero-top"><div><div class="hero-date">خلصت</div>' +
+      '<div class="hero-title">' + esc(d.name) + '</div></div></div></div>' +
+      '<div class="card" style="margin-top:12px">' +
+      '<div class="row"><span class="row-k">الوقت اللي قعدته</span><span class="row-v">' + d.used + ' دقيقة</span></div>' +
+      '<div class="row"><span class="row-k">وقت الورقة</span><span class="row-v">' + d.minutes + ' دقيقة</span></div>' +
+      '<div class="row total"><span class="row-k">' + (d.auto ? 'الوقت خلص' : 'سلّمت بإيدك') + '</span>' +
+      '<span class="row-v">' + (d.auto ? 'زي اللجنة بالظبط' : 'تمام') + '</span></div></div>' +
+      '<button class="big-btn" data-act="exam-again" type="button">امتحان تاني</button>' +
+      '<button class="btn ghost wide" data-act="goto" data-view="revision" type="button">رجوع للمراجعة</button>';
+  }
+  const e = state.exam;
+  if (!e) return '<div class="card"><p class="muted">اختار مادة من شاشة بصمة الامتحان وابدأ من هناك.</p></div>';
+  return '<div class="exam-box">' +
+    '<div class="exam-name">' + esc(e.name) + '</div>' +
+    '<div class="exam-clock" id="ex-clock">--:--</div>' +
+    '<div class="exam-meta">' + e.total + ' درجة • ' + e.minutes + ' دقيقة</div>' +
+    '<p class="small muted" style="margin-top:10px">وضع اللجنة: مفيش شرح ومفيش مساعدة. زي الامتحان بالظبط.</p>' +
+    '<button class="big-btn" data-act="exam-submit" type="button">خلاص، سلمت</button>' +
+    '</div>';
+}
+
 /* ---------------- اختبرني: 3 أسئلة على نمط الامتحان + تصحيح فوري ----------------
    طلب واحد بس بيرجع JSON، والتصحيح بيحصل على الجهاز (مفيش طلب تاني = مفيش استهلاك زيادة). */
 const blankQuiz = () => ({ items: [], picks: {}, busy: false, graded: false, err: '', subjectId: null });
@@ -1210,6 +1268,7 @@ function render() {
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === ui.view));
   const ne = nextExam();
   el('topbar-meta').textContent = ne ? (ne.days === 0 ? 'امتحان النهاردة' : 'فاضل ' + ne.days + ' يوم') : '';
+  if (exTimer) { clearInterval(exTimer); exTimer = null; }
   const v = el('view');
   if (ui.view === 'today') v.innerHTML = viewToday();
   else if (ui.view === 'plan') v.innerHTML = viewPlan();
@@ -1218,7 +1277,20 @@ function render() {
   else if (ui.view === 'exam') v.innerHTML = viewExam();
   else if (ui.view === 'teacher') v.innerHTML = viewTeacher();
   else if (ui.view === 'quiz') v.innerHTML = viewQuiz();
+  else if (ui.view === 'exmode') v.innerHTML = viewExamMode();
   else v.innerHTML = viewSubjects();
+  if (ui.view === 'exmode' && state.exam) {
+    const tick = () => {
+      const box = el('ex-clock');
+      if (!box || !state.exam) return;
+      const left = state.exam.start + state.exam.minutes * 60000 - Date.now();
+      if (left <= 0) { box.textContent = '00:00'; examFinish(true); return; }
+      const t = Math.floor(left / 1000);
+      box.textContent = pad(Math.floor(t / 60)) + ':' + pad(t % 60);
+    };
+    tick();
+    exTimer = setInterval(tick, 1000);
+  }
 }
 
 /* ---------------- الترحيب: سؤالين وبس ---------------- */
@@ -1517,7 +1589,8 @@ function viewExam() {
     '<span class="small muted">' + esc(o.w) + '</span><p class="small muted">' + esc(o.d) + '</p></div></div>').join('') + '</div>';
 
   if (ex.caveat) html += '<div class="note"><div>' + esc(ex.caveat) + '</div></div>';
-  html += '<button class="btn ghost wide" data-act="ask-from-exam" data-id="' + s.id + '" type="button">مش فاهم حاجة؟ اسأل المدرس</button>';
+  html += '<button class="btn ghost wide" data-act="ask-from-exam" data-id="' + s.id + '" type="button">مش فاهم حاجة؟ اسأل المدرس</button>' +
+    '<button class="btn ghost wide" data-act="exam-start" data-id="' + s.id + '" type="button">جو الامتحان (' + examMinutes(ex) + ' دقيقة بعداد)</button>';
   return html;
 }
 
@@ -1665,6 +1738,9 @@ function bind() {
       if (!Object.keys(ui.quiz.picks).length) { toast('جاوب على سؤال واحد على الأقل'); return; }
       ui.quiz.graded = true; render(); return;
     }
+    if (act === 'exam-start') { examStart(btn.dataset.id); return; }
+    if (act === 'exam-submit') { examFinish(false); return; }
+    if (act === 'exam-again') { ui.examDone = null; render(); return; }
     if (act === 'ask-from-quiz') { ui.ask = blankAsk(); ui.ask.subjectId = ui.quiz.subjectId; ui.view = 'teacher'; render(); return; }
     if (act === 'ai-test') { testAiUrl(); return; }
     if (act === 'exam') { ui.examSubject = btn.dataset.subject; ui.view = 'exam'; render(); return; }
@@ -1717,7 +1793,7 @@ function bind() {
       if (confirm('هتمسح كل البيانات وتبدأ من جديد؟')) {
         localStorage.removeItem(KEY);
         state = defaultState();
-        ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false, ask: blankAsk(), quiz: { items: [], picks: {}, busy: false, graded: false, err: '', subjectId: null } };
+        ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false, ask: blankAsk(), examDone: null, quiz: { items: [], picks: {}, busy: false, graded: false, err: '', subjectId: null } };
         render();
       }
       return;

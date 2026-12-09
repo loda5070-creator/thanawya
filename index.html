@@ -12,7 +12,7 @@
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="مذاكرتي" />
-<link rel="stylesheet" href="styles.css?v=5" />
+<link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
 <div class="app">
@@ -31,7 +31,10 @@
         </span>
         <span>مذاكرتي</span>
       </div>
-      <div class="topbar-meta" id="topbar-meta"></div>
+      <div class="topbar-right">
+        <span class="topbar-meta" id="topbar-meta"></span>
+        <button class="help-btn" id="help-btn" data-act="help" type="button">إزاي أستخدمه</button>
+      </div>
     </header>
     <div id="view" class="view"></div>
   </main>
@@ -53,14 +56,43 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 016.5 3H19v15H6.5A2.5 2.5 0 004 20.5z"/><path d="M9 8h6M9 12h4"/></svg>
       <span>المراجعة</span>
     </button>
+    <button class="tab" data-view="teacher" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5L2.5 8 12 12.5 21.5 8z"/><path d="M6 10.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-5.5"/></svg>
+      <span>المدرس</span>
+    </button>
     <button class="tab" data-view="subjects" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.9-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.9.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.9 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.9l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.9.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.9-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.9V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
       <span>المواد</span>
     </button>
   </nav>
 
+  <section id="help" class="help" hidden>
+    <div class="help-card" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <h2 class="help-title" id="help-title">إزاي أستخدمه</h2>
+      <p class="help-sub">3 خطوات وبس.</p>
+
+      <div class="help-step">
+        <span class="help-num">1</span>
+        <div><b>اختار سنتك وشعبتك</b><span>أول ما تفتح، اختار سنتك ونظامك وشعبتك، والتطبيق يجهّزلك موادك لوحده.</span></div>
+      </div>
+
+      <div class="help-step">
+        <span class="help-num">2</span>
+        <div><b>المراجعة ثم بصمة الامتحان</b><span>افتح تبويب المراجعة واضغط «بصمة الامتحان» تحت أي مادة، هتشوف اللي بيتكرر في الامتحان والفخاخ اللي بتوقّع الطلبة.</span></div>
+      </div>
+
+      <div class="help-step">
+        <span class="help-num">3</span>
+        <div><b>ابدأ بأكتر محور بييجي في الامتحان</b><span>المحاور مرتّبة بالأكتر تكرارًا، فابدأ بالأول واضغط «ابدأ جلسة» من تبويب المؤقت.</span></div>
+      </div>
+
+      <button class="big-btn" id="help-ok" data-act="helpclose" type="button">تمام، يلا نذاكر</button>
+      <p class="help-foot">الشاشة دي بتظهر أول مرة بس. تقدر تفتحها في أي وقت من زرار «إزاي أستخدمه» فوق.</p>
+    </div>
+  </section>
+
   <div id="toast" class="toast" hidden></div>
 </div>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

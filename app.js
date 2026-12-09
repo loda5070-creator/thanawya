@@ -568,12 +568,16 @@ function defaultState() {
     plan: [],
     planDay: null,
     timer: null,
-    ready: false
+    ask: { day: '', used: 0 },
+    ready: false,
+    helpSeen: false
   };
 }
 
 let state = defaultState();
-let ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false };
+const blankAsk = () => ({ subjectId: null, q: '', answer: '', busy: false, err: '', history: [] });
+let ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false, ask: blankAsk() };
+let helpShown = false;
 
 function load() {
   try {
@@ -808,17 +812,199 @@ function beep() {
   } catch (e) {}
 }
 
+/* ---------------- المدرس: شرح بالـAI ----------------
+   الشغل من غير أي مفتاح في الكود:
+   - الافتراضي خدمة شرح مجانية مفتوحة (Pollinations) بترد بشكل OpenAI chat، ومحتاجة نت بس.
+   - لو صاحب التطبيق ظبط بروكسي خاص بيه، بيحط رابطه في الإعدادات (settings.aiUrl)
+     والبروكسي بياخد نفس الشكل: { model, messages: [{role, content}] } ويرجّع { choices: [{ message: { content } }] }
+     أو أي JSON فيه answer / text / content. المفتاح بيفضل على البروكسي مش في التطبيق.
+   - في حد يومي لكل جهاز عشان الحصة المجانية متخلصش بسرعة. */
+const TEACH_ENDPOINT = 'https://text.pollinations.ai/openai';
+const TEACH_MODEL = 'openai';
+const TEACH_DAILY = 25;
+
+function askLeft() {
+  const tk = todayKey();
+  if (!state.ask || state.ask.day !== tk) return TEACH_DAILY;
+  return Math.max(0, TEACH_DAILY - (state.ask.used || 0));
+}
+
+function askUse() {
+  const tk = todayKey();
+  if (!state.ask || state.ask.day !== tk) state.ask = { day: tk, used: 1 };
+  else state.ask.used = (state.ask.used || 0) + 1;
+  save();
+}
+
+/* بصمة المادة نفسها بتتبعت كمرجع، عشان الشرح يمشي على اللي بيتكرر والفخاخ */
+function examBrief(name) {
+  const ex = EXAM[name];
+  if (!ex) return '';
+  const pats = ex.patterns.map((p) => '- ' + p.t + ' (' + p.y.join('/') + '): ' + p.d).join('\n');
+  const traps = ex.traps.map((t) => '- ' + t.t + ': ' + t.d).join('\n');
+  return 'بصمة امتحان ' + name + ':\n' + ex.spec + '\nالأنماط اللي بتتكرر:\n' + pats + '\nالفخاخ:\n' + traps;
+}
+
+function teacherSystem(name) {
+  const brief = examBrief(name);
+  const subs = state.subjects.map((x) => x.name).join(' • ');
+  return 'انت «مستر مذاكرتي»: مدرس ' + name + ' مصري، قعد سنين طويلة في لجان تصحيح الثانوية العامة، وعارف ورقة الامتحان بتتظبط إزاي.\n\n' +
+    'شخصيتك:\n' +
+    '- بتكلم الطالب بالمصري، جُمل قصيرة، من غير فذلكة ومن غير مصطلحات زيادة.\n' +
+    '- بتحترم الطالب الضعيف: مفيش «ده سهل»، مفيش تعليق على مستواه، مفيش تقليل منه.\n' +
+    '- انت مدرس مادة، مش شات عام. اللي مش من شغلك بترفضه.\n\n' +
+    'المرجع بتاعك هو «بصمة الامتحان» اللي تحت، وهي متجمعة من أوراق رسمية. أي كلام مش مسنود منها بتقول عليه إنه مش مسنود.\n\n' +
+    'ترتيب الإجابة (التزم بيه حرفيًا):\n' +
+    '1) أول سطر: الإجابة نفسها، جملة واحدة واضحة.\n' +
+    '2) بعدها: الحل في خطوات مرقّمة، كل خطوة سطر واحد قصير.\n' +
+    '3) مثال رقمي صغير بأرقام سهلة، وفي آخره «جرب بنفسك».\n' +
+    '4) لو السؤال من الأنماط اللي في المرجع، قول صريح: «ده بييجي في الامتحان» + السنة ورقم السؤال زي ما هما في المرجع، من غير أي زيادة عليهم.\n' +
+    '5) لو السؤال فيه فخ من فخاخ المرجع، اعمل سطر اسمه «الفخ:» واشرح الفخ في جملة، وإزاي يتجنبه.\n' +
+    '6) اقفل بسطر «قبل الامتحان:» فيه نصيحة واحدة عملية.\n\n' +
+    'قواعد صارمة:\n' +
+    '- ممنوع تخرج عن منهج الثانوية العامة المصري. لو السؤال بره المنهج أو بره مواد الطالب، قول بصراحة: «ده مش من منهجك ومش هنضيع وقت فيه»، وارجّعه لأقرب حاجة في المنهج.\n' +
+    '- ممنوع تخترع رقم سؤال أو سنة أو درجة أو إحصائية مش موجودة في المرجع. لو مش متأكد قول: «مش متأكد من الرقم ده» وكمّل باللي انت متأكده.\n' +
+    '- ممنوع تجامل أو تعتذر أو تحكي عن نفسك أو تذكر إنك ذكاء اصطناعي.\n' +
+    '- ممنوع مقدمة أو خاتمة طويلة، ومفيش حشو ولا تكرار.\n' +
+    '- لو الطالب سأل حاجة مش دراسية (ترفيه، نصايح شخصية، كلام سياسة)، ارفض بلطف في سطر واحد وارجّعه للمذاكرة.\n\n' +
+    'لو الطالب قال «مفهمتش» أو باين إنه لسه مش فاهم:\n' +
+    '- ابدأ الشرح من أول وجديد، من غير ما تعيد نفس الكلام.\n' +
+    '- استخدم تشبيه من حياته اليومية (فلوس، مباريات، أكل، مواصلات).\n' +
+    '- استخدم مثال رقمي مختلف تمامًا عن اللي فوق.\n' +
+    '- قصّر: أقل كلام وأهم خطوة.\n' +
+    '- اسأله سؤال صغير في الآخر يتأكد إنه فهم، وكمّل تبسيط لحد ما يقول فهمت.\n\n' +
+    'مواد الطالب: ' + subs + '\n' +
+    (brief ? '\nالمرجع (بصمة الامتحان):\n' + brief + '\n' : '\nمفيش بصمة امتحان محفوظة للمادة دي، فالتزم المنهج وقول إن الأرقام مش مسنودة.\n');
+}
+
+function askErrorText(status, body) {
+  const b = String(body || '');
+  if (status === 429 || /limit|busy|rate|quota/i.test(b)) return 'الخدمة مزحومة شوية دلوقتي. استنى حوالي دقيقة وجرب تاني.';
+  return 'مش عارف أوصل للخدمة. اتأكد إن فيه نت وجرب تاني.';
+}
+
+function askTeacher(kind) {
+  const a = ui.ask;
+  if (a.busy) return;
+  if (kind === 'new') { ui.ask = blankAsk(); render(); return; }
+  const name = (subById(a.subjectId) || {}).name || 'مادة';
+  if (kind === 'simpler') {
+    if (!a.answer) return;
+    if (askLeft() <= 0) { a.err = 'خلص حد النهاردة (' + TEACH_DAILY + ' سؤال). بكرة يرجع تاني.'; render(); return; }
+    a.history = a.history.concat([
+      { role: 'assistant', content: a.answer },
+      { role: 'user', content: 'مفهمتش. اشرحها تاني بطريقة أبسط خالص، وبمثال مختلف عن اللي فوق، ومتكررش نفس الكلام.' }
+    ]);
+  } else {
+    const q = String(a.q || '').trim();
+    if (!q) { toast('اكتب سؤالك الأول'); return; }
+    if (askLeft() <= 0) { a.err = 'خلص حد النهاردة (' + TEACH_DAILY + ' سؤال). بكرة يرجع تاني.'; render(); return; }
+    a.history = [{ role: 'user', content: q }];
+    a.err = '';
+  }
+  a.answer = kind === 'simpler' ? a.answer : '';
+  a.busy = true;
+  askUse();
+  render();
+
+  const url = (state.settings.aiUrl || '').trim() || TEACH_ENDPOINT;
+  const payload = { model: TEACH_MODEL, messages: [{ role: 'system', content: teacherSystem(name) }].concat(a.history) };
+  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
+    .then((r) => r.text().then((t) => ({ ok: r.ok, status: r.status, t: t })))
+    .then((res) => {
+      let out = '';
+      if (res.ok) {
+        try {
+          const j = JSON.parse(res.t);
+          out = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || j.answer || j.text || j.content || '';
+        } catch (e) { out = res.t; }
+      }
+      a.busy = false;
+      if (out && String(out).trim()) {
+        a.answer = String(out).trim();
+        a.history = a.history.concat([{ role: 'assistant', content: a.answer }]);
+        a.err = '';
+      } else {
+        a.err = res.ok ? 'الخدمة ردت فاضي. جرب تاني.' : askErrorText(res.status, res.t);
+      }
+      render();
+    })
+    .catch(() => { a.busy = false; a.err = askErrorText(0, ''); render(); });
+}
+
+/* الشرح بييجي نص عادي فيه **عريض** وسطور — بنعمله HTML آمن */
+function fmtAns(txt) {
+  let s = esc(txt);
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
+  s = s.replace(/^\s*[-•]\s+/gm, '• ');
+  return s.replace(/\n/g, '<br />');
+}
+
+function viewTeacher() {
+  const a = ui.ask;
+  const subs = state.subjects;
+  if (!a.subjectId && subs.length) a.subjectId = subs[0].id;
+  let html = '<div class="hero"><div class="hero-top"><div><div class="hero-date">المدرس</div>' +
+    '<div class="hero-title">اسأل وأنا أشرحلك</div>' +
+    '<div class="hero-sub">بيشرح من بصمة امتحان مادتك، ومش بيخرج عن المنهج</div></div>' +
+    '<span class="chip">فاضلك ' + askLeft() + ' سؤال النهاردة</span></div></div>';
+
+  html += '<div class="card"><div class="small muted" style="margin-bottom:8px">اختار المادة</div>' +
+    '<div class="chips" style="margin-bottom:0">' +
+    subs.map((s) => '<button class="chip2' + (s.id === a.subjectId ? ' on' : '') + '" data-act="ask-subj" data-id="' + s.id + '" type="button">' + esc(s.name) + '</button>').join('') +
+    '</div></div>';
+
+  html += '<div class="card" style="margin-top:12px">' +
+    '<label class="small muted" for="askq">سؤالك</label>' +
+    '<textarea id="askq" class="ask-in" data-act="ask-q" rows="3" placeholder="مثال: مش فاهم الفرق بين الوسيط والربيع التاني">' + esc(a.q) + '</textarea>' +
+    '<button class="big-btn" data-act="ask-go" type="button"' + (a.busy ? ' disabled' : '') + '>' + (a.busy ? 'بيفكر…' : 'اشرحلي') + '</button>' +
+    '<p class="tiny">الشرح محتاج نت. بصمة الامتحان والفخاخ شغالين أوفلاين عادي.</p></div>';
+
+  if (a.err) html += '<div class="note" style="margin-top:12px"><div>' + esc(a.err) + '</div></div>';
+
+  if (a.busy && !a.answer) {
+    html += '<div class="card" style="margin-top:12px"><p class="muted">بجهّز الشرح…</p></div>';
+  }
+
+  if (a.answer) {
+    html += '<h3 class="sec-title">الشرح</h3><div class="card ask-ans">' + fmtAns(a.answer) + '</div>' +
+      '<button class="btn ghost wide" data-act="ask-simpler" type="button"' + (a.busy ? ' disabled' : '') + '>مفهمتش، بسّطها أكتر</button>' +
+      '<button class="btn ghost wide" data-act="ask-new" type="button">سؤال جديد</button>';
+  }
+  return html;
+}
+
 /* ---------------- الرسم ---------------- */
 const el = (id) => document.getElementById(id);
+
+/* ---------------- شرح الاستخدام ----------------
+   شاشة قصيرة 3 خطوات: تظهر أول مرة بعد الترحيب، وبعدها من زرار «إزاي أستخدمه». */
+function openHelp() {
+  const h = el('help');
+  if (!h) return;
+  h.hidden = false;
+  const card = h.querySelector('.help-card');
+  if (card) card.scrollTop = 0;
+}
+
+function closeHelp() {
+  const h = el('help');
+  if (h) h.hidden = true;
+}
 
 function render() {
   const onb = el('onboard'), main = el('main'), tabbar = el('tabbar');
   if (!setupDone()) {
     onb.hidden = false; main.hidden = true; tabbar.hidden = true;
+    closeHelp();
     renderOnboard();
     return;
   }
   onb.hidden = true; main.hidden = false; tabbar.hidden = false;
+  if (!helpShown) {
+    helpShown = true;
+    if (!state.helpSeen) { state.helpSeen = true; save(); openHelp(); }
+  }
   document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.view === ui.view));
   const ne = nextExam();
   el('topbar-meta').textContent = ne ? (ne.days === 0 ? 'امتحان النهاردة' : 'فاضل ' + ne.days + ' يوم') : '';
@@ -828,6 +1014,7 @@ function render() {
   else if (ui.view === 'timer') v.innerHTML = viewTimer();
   else if (ui.view === 'revision') v.innerHTML = viewRevision();
   else if (ui.view === 'exam') v.innerHTML = viewExam();
+  else if (ui.view === 'teacher') v.innerHTML = viewTeacher();
   else v.innerHTML = viewSubjects();
 }
 
@@ -1121,6 +1308,7 @@ function viewExam() {
     '<span class="small muted">' + esc(o.w) + '</span><p class="small muted">' + esc(o.d) + '</p></div></div>').join('') + '</div>';
 
   if (ex.caveat) html += '<div class="note"><div>' + esc(ex.caveat) + '</div></div>';
+  html += '<button class="btn ghost wide" data-act="ask-from-exam" data-id="' + s.id + '" type="button">مش فاهم حاجة؟ اسأل المدرس</button>';
   return html;
 }
 
@@ -1157,7 +1345,7 @@ function viewSubjects() {
   html += '<h3 class="sec-title">إعدادات</h3><div class="card">' +
     '<div class="field"><label>رابط خدمة الشرح</label>' +
     '<input type="url" data-act="ai-url" placeholder="https://..." value="' + esc(state.settings.aiUrl) + '" dir="ltr" /></div>' +
-    '<div class="muted small">اختياري — الشرح الجاهز بيفتح من غير نت.</div></div>';
+    '<div class="muted small">اختياري — لو عندك بروكسي خاص للشرح حط رابطه هنا، وسيبه فاضي وهيوصل للخدمة المجانية.</div></div>';
 
   html += '<div style="margin-top:18px"><button class="btn ghost wide" data-act="reset">امسح كل البيانات وابدأ من جديد</button></div>';
   return html;
@@ -1188,6 +1376,8 @@ function toast(msg) {
 
 /* ---------------- الأحداث ---------------- */
 function bind() {
+  const helpBox = el('help');
+  if (helpBox) helpBox.addEventListener('click', (ev) => { if (ev.target === helpBox) closeHelp(); });
   document.addEventListener('click', (ev) => {
     const btn = ev.target.closest('[data-act]');
     if (!btn) return;
@@ -1225,7 +1415,15 @@ function bind() {
       return;
     }
 
+    if (act === 'help') { openHelp(); return; }
+    if (act === 'helpclose') { closeHelp(); return; }
+
     if (act === 'goto') { ui.view = btn.dataset.view; render(); return; }
+    if (act === 'ask-subj') { ui.ask.subjectId = btn.dataset.id; render(); return; }
+    if (act === 'ask-from-exam') { ui.ask = blankAsk(); ui.ask.subjectId = btn.dataset.id; ui.view = 'teacher'; render(); return; }
+    if (act === 'ask-go') { askTeacher('go'); return; }
+    if (act === 'ask-simpler') { askTeacher('simpler'); return; }
+    if (act === 'ask-new') { askTeacher('new'); return; }
     if (act === 'exam') { ui.examSubject = btn.dataset.subject; ui.view = 'exam'; render(); return; }
     if (act === 'planmore') { ui.planAll = !ui.planAll; render(); return; }
     if (act === 'replan') { replan(false); render(); return; }
@@ -1276,7 +1474,7 @@ function bind() {
       if (confirm('هتمسح كل البيانات وتبدأ من جديد؟')) {
         localStorage.removeItem(KEY);
         state = defaultState();
-        ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false };
+        ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false, ask: blankAsk() };
         render();
       }
       return;
@@ -1303,6 +1501,7 @@ function bind() {
       return;
     }
     if (act === 'ai-url') { state.settings.aiUrl = t.value.trim(); save(); return; }
+    if (act === 'ask-q') { ui.ask.q = t.value; return; }
     if (t.id === 'daily') {
       state.settings.daily = Number(t.value);
       const lab = el('daily-val');

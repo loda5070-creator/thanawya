@@ -1704,31 +1704,168 @@ function viewAiGate() {
     '<button class="btn ghost wide" data-act="ai-under16" type="button">أنا أصغر من 16، وريني البديل</button>';
 }
 
+/* ---------------- المدرس الأوفلاين: بيجاوب من محتوى التطبيق نفسه ----------------
+   مفيش نت ومفيش مفتاح: بيدور بكلمات السؤال في دروس المادة، وأنماط وفخاخ بصمة الامتحان،
+   وأسئلة البنك بسبب كل اختيار. الترتيب بالأقرب، ولو مفيش تطابق واضح بيقولها بصراحة
+   ويقترح أقرب الدروس بدل ما يخترع شرح. */
+const SYN_GROUPS = [
+  ['فرق', 'اختلاف', 'الفرق', 'يفرق', 'تفرق', 'الاختلاف'],
+  ['فخ', 'فخاخ', 'مصيده', 'مصايد'],
+  ['نمط', 'انماط', 'بيتكرر', 'متكرر', 'تكرار'],
+  ['شرح', 'اشرح', 'اشرحلي', 'توضيح', 'يفسر'],
+  ['درس', 'دروس'],
+  ['اعراب', 'يعرب', 'اعرابها', 'محل', 'الاعرابي'],
+  ['قاعده', 'قانون', 'قوانين'],
+  ['سؤال', 'اسئله']
+];
+const SYN_MAP = (function () {
+  const m = {};
+  SYN_GROUPS.forEach(function (g) { g.forEach(function (w) { m[w] = g[0]; }); });
+  return m;
+})();
+
+function qTokens(txt) {
+  return toks(txt).map(function (w) { return SYN_MAP[w] || w; })
+    .filter(function (w, i, arr) { return arr.indexOf(w) === i; });
+}
+
+function offlineIndex(name) {
+  const items = [];
+  lessonsFor(name).forEach(function (L, i) {
+    items.push({
+      kind: 'lesson', title: L.title, L: L, i: i,
+      text: [L.title, L.gist, (L.body || []).join(' '), (L.points || []).join(' '),
+        (L.terms || []).map(function (t) { return t.t + ' ' + t.d; }).join(' ')].join(' ')
+    });
+  });
+  const ex = examFor(name);
+  if (ex) {
+    (ex.patterns || []).forEach(function (p) {
+      items.push({ kind: 'pattern', title: p.t, p: p, text: p.t + ' ' + p.d + ' ' + (p.y || []).join(' ') });
+    });
+    (ex.traps || []).forEach(function (t) {
+      items.push({ kind: 'trap', title: t.t, t: t, text: t.t + ' ' + t.d });
+    });
+  }
+  bankFor(name).forEach(function (bq) {
+    items.push({
+      kind: 'bank', title: bq.q, bq: bq,
+      text: [bq.q, bq.o.join(' '), bq.why,
+        Object.keys(bq.wx || {}).map(function (k) { return bq.wx[k]; }).join(' ')].join(' ')
+    });
+  });
+  return items;
+}
+
+function offlineScore(qt, itemText) {
+  const it = qTokens(itemText);
+  let s = 0;
+  qt.forEach(function (w) {
+    const hit = it.some(function (x) {
+      return x === w || (w.length > 3 && x.indexOf(w) === 0) || (x.length > 3 && w.indexOf(x) === 0);
+    });
+    if (hit) s++;
+  });
+  return s;
+}
+
+function offlineAnswer(q, name) {
+  const qt = qTokens(q);
+  if (!name || !qt.length) return null;
+  const items = offlineIndex(name);
+  if (!items.length) return null;
+  const scored = items.map(function (it) { return { it: it, s: offlineScore(qt, it.text) }; })
+    .filter(function (x) { return x.s > 0; })
+    .sort(function (a, b) { return b.s - a.s || a.it.text.length - b.it.text.length; });
+  const need = Math.min(2, qt.length);
+  const best = scored[0];
+  if (!best || best.s < need) {
+    const pref = scored.filter(function (x) { return x.it.kind === 'lesson' || x.it.kind === 'pattern'; });
+    const list = (pref.length ? pref : scored).slice(0, 3);
+    return { none: true, near: list.map(function (x) { return x.it; }) };
+  }
+  const it = best.it;
+  let text = '';
+  if (it.kind === 'lesson') {
+    const L = it.L;
+    text = 'الدرس: ' + L.title + '\n' + (L.gist || '') + '\n\n' +
+      (L.body || []).slice(0, 3).join('\n\n') +
+      '\n\nده من شرح الدرس اللي جوه التطبيق. تقدر تفتح الدرس كامل من «دروس المادة».';
+  } else if (it.kind === 'pattern') {
+    text = 'النمط: ' + it.p.t + '\n' + it.p.d +
+      ((it.p.y && it.p.y.length) ? '\nظهرت في: ' + it.p.y.join(' • ') : '');
+  } else if (it.kind === 'trap') {
+    text = 'الفخ: ' + it.t.t + '\n' + it.t.d;
+  } else {
+    const bq = it.bq;
+    text = 'سؤال من بنك الأسئلة: ' + bq.q + '\n' +
+      bq.o.map(function (o, j) {
+        if (j === bq.a) return '✓ ' + o + ' (الإجابة الصح)';
+        return '• ' + o + ' — ' + ((bq.wx || {})[j] || 'مش الإجابة الصح.');
+      }).join('\n') +
+      '\n\nليه: ' + bq.why + '\nمن المرجع: ' + bq.src;
+  }
+  return { text: text, kind: it.kind, title: it.title };
+}
+
+function askOffline() {
+  const a = ui.ask;
+  const name = (subById(a.subjectId) || {}).name || '';
+  a.err = '';
+  a.busy = false;
+  a.sugg = [];
+  const r = offlineAnswer(a.q, name);
+  if (!r) {
+    a.answer = '';
+    a.hint = 'اكتب سؤالك الأول، أو اختار مادة عندها دروس.';
+    render();
+    return;
+  }
+  if (r.none) {
+    a.answer = '';
+    a.hint = 'السؤال ده مش في محتوى مادتك عندنا. اسأل المدرس الحي، أو بص على أقرب حاجة عندنا:';
+    a.sugg = r.near.map(function (it) {
+      const pre = it.kind === 'lesson' ? 'درس: ' : it.kind === 'bank' ? 'سؤال: ' : it.kind === 'pattern' ? 'نمط: ' : 'فخ: ';
+      return { q: it.title, label: pre + it.title };
+    });
+    render();
+    return;
+  }
+  a.answer = r.text;
+  a.hint = '';
+  render();
+}
+
 function viewTeacher() {
   const a = ui.ask;
   const subs = state.subjects;
   if (!a.subjectId && subs.length) a.subjectId = subs[0].id;
+  const selS = subs.find(function (s) { return s.id === a.subjectId; });
+  const hasContent = !!(selS && (lessonsFor(selS.name).length || examFor(selS.name) || bankFor(selS.name).length));
   let html = '<div class="hero"><div class="hero-top"><div><div class="hero-date">المدرس</div>' +
     '<div class="hero-title">اسأل وأنا أشرحلك</div>' +
-    '<div class="hero-sub">بيشرح من بصمة امتحان مادتك، ومش بيخرج عن المنهج</div></div>' +
-    '<span class="chip">' + (state.settings.liveAi ? 'فاضلك ' + askLeft() + ' سؤال النهاردة (على جهازك)' : 'شرح جاهز من غير نت') + '</span></div></div>';
+    '<div class="hero-sub">بيشرح من دروس مادتك وبصمة امتحانها</div></div>' +
+    '<span class="chip">شرح جاهز من غير نت</span></div></div>';
 
   html += '<div class="card"><div class="small muted" style="margin-bottom:8px">اختار المادة</div>' +
     '<div class="chips" style="margin-bottom:0">' +
-    subs.map((s) => '<button class="chip2' + (s.id === a.subjectId ? ' on' : '') + '" data-act="ask-subj" data-id="' + s.id + '" type="button">' + esc(s.name) + '</button>').join('') +
+    subs.map(function (s) { return '<button class="chip2' + (s.id === a.subjectId ? ' on' : '') + '" data-act="ask-subj" data-id="' + s.id + '" type="button">' + esc(s.name) + '</button>'; }).join('') +
     '</div></div>';
-  const selS = subs.find((s) => s.id === a.subjectId);
-  if (selS && !examFor(selS.name) && !bankFor(selS.name).length) {
-    html += '<div class="note" style="margin-top:10px"><div><b>' + esc(selS.name) + ': مفيش شرح جاهز للمادة دي عندنا لسه</b>' +
-      '<p class="small muted">لسه مجمعناش أنماط وأسئلة المادة دي، فمفيش حاجة المدرس يشرحها من غير نت.</p></div></div>';
+
+  if (selS && !hasContent) {
+    html += '<div class="note" style="margin-top:10px"><div><b>' + esc(selS.name) + ': مفيش محتوى للمادة دي عندنا لسه</b>' +
+      '<p class="small muted">لسه مجمعناش دروس وأنماط المادة دي، فمفيش حاجة المدرس يشرحها من غير نت.</p></div></div>';
   }
 
   html += '<div class="card" style="margin-top:12px">' +
     '<label class="small muted" for="askq">سؤالك</label>' +
-    '<textarea id="askq" class="ask-in" data-act="ask-q" rows="3" placeholder="مثال: مش فاهم الفرق بين الوسيط والربيع التاني">' + esc(a.q) + '</textarea>' +
-    '<button class="big-btn" data-act="ask-go" type="button"' + (a.busy ? ' disabled' : '') + '>' + (a.busy ? 'بيفكر…' : 'اشرحلي') + '</button>' +
-    (state.settings.liveAi ? '<button class="btn ghost wide" data-act="quiz-start" type="button">اختبرني على المادة دي (3 أسئلة)</button>' : '') +
-    '<p class="tiny">الأسئلة اللي على أنماط بصمة مادتك بتتشرح فوراً من المرجع من غير نت. غير كده محتاج نت.</p></div>';
+    '<textarea id="askq" class="ask-in" data-act="ask-q" rows="3" placeholder="مثال: إعراب الجملة بعد نكرة">' + esc(a.q) + '</textarea>' +
+    '<button class="big-btn" data-act="ask-offline" type="button">اشرحلي</button>' +
+    (state.settings.liveAi
+      ? '<button class="btn ghost wide" data-act="ask-go" type="button"' + (a.busy ? ' disabled' : '') + '>اشرح أكتر من المدرس الحي (' + askLeft() + ' سؤال النهاردة)</button>' +
+        '<button class="btn ghost wide" data-act="quiz-start" type="button">اختبرني على المادة دي (3 أسئلة)</button>'
+      : '<button class="btn ghost wide" data-act="ai-gate" type="button">عايز شرح أوسع من مدرس حي؟</button>') +
+    '<p class="tiny">الشرح ده جوه التطبيق وبيشتغل من غير نت. المدرس الحي اختياري وبيحتاج نت.</p></div>';
 
   if (a.err) html += '<div class="note" style="margin-top:12px"><div>' + esc(a.err) + '</div></div>';
   if (a.err && !a.busy) html += '<button class="btn ghost wide" data-act="ask-retry" type="button">جرب تاني</button>';
@@ -1737,9 +1874,16 @@ function viewTeacher() {
     html += '<div class="card" style="margin-top:12px"><p class="muted">' + esc(a.hint || 'بجهّز الشرح…') + '</p></div>';
   }
 
+  if (a.hint && !a.busy) html += '<div class="note" style="margin-top:12px"><div>' + esc(a.hint) + '</div></div>';
+  if (a.sugg && a.sugg.length) {
+    html += '<div class="card">' + a.sugg.map(function (x) {
+      return '<button class="btn ghost wide" data-act="ask-sugg" data-q="' + esc(x.q) + '" type="button" style="margin-bottom:8px">' + esc(x.label) + '</button>';
+    }).join('') + '</div>';
+  }
+
   if (a.answer) {
     html += '<h3 class="sec-title">الشرح</h3><div class="card ask-ans">' + fmtAns(a.answer) + '</div>' +
-      '<button class="btn ghost wide" data-act="ask-simpler" type="button"' + (a.busy ? ' disabled' : '') + '>مفهمتش، بسّطها أكتر</button>' +
+      (state.settings.liveAi ? '<button class="btn ghost wide" data-act="ask-simpler" type="button"' + (a.busy ? ' disabled' : '') + '>مفهمتش، بسّطها أكتر</button>' : '') +
       '<button class="btn ghost wide" data-act="ask-new" type="button">سؤال جديد</button>';
     html += refCard((subById(a.subjectId) || {}).name || 'مادة');
   }
@@ -2381,6 +2525,8 @@ function bind() {
     if (act === 'goto') { ui.view = btn.dataset.view; render(); return; }
     if (act === 'ask-subj') { ui.ask.subjectId = btn.dataset.id; render(); return; }
     if (act === 'ask-from-exam') { ui.ask = blankAsk(); ui.ask.subjectId = btn.dataset.id; ui.view = 'teacher'; render(); return; }
+    if (act === 'ask-offline') { askOffline(); return; }
+    if (act === 'ask-sugg') { ui.ask.q = btn.dataset.q; askOffline(); return; }
     if (act === 'ask-go') { askTeacher('go'); return; }
     if (act === 'ask-simpler') { askTeacher('simpler'); return; }
     if (act === 'ask-new') { askTeacher('new'); return; }

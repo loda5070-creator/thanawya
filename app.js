@@ -943,6 +943,22 @@ function askTeacher(kind) {
     if (askLeft() <= 0) { a.err = 'خلص حد النهاردة (' + TEACH_DAILY + ' سؤال). بكرة يرجع تاني.'; render(); return; }
     a.history = [{ role: 'user', content: q }];
     a.err = '';
+    const local = localExplain(q, name);
+    if (local) {
+      a.busy = false;
+      a.answer = local.text;
+      a.hint = '';
+      a.history = [{ role: 'user', content: q }, { role: 'assistant', content: local.text }];
+      render();
+      return;
+    }
+    if (!state.settings.liveAi) {
+      a.busy = false;
+      a.answer = '';
+      a.err = 'مفيش شرح جاهز للسؤال ده عندي. المدرس الحي مقفول، وتقدر تفتحه من الإعدادات لو سنك 16 سنة أو أكبر. أو اسأل عن نمط من أنماط بصمة مادتك وهتلاقي شرحه فوراً.';
+      render();
+      return;
+    }
     const hit = cacheGet([{ role: 'user', content: q }], name);
     if (hit) {
       a.busy = false;
@@ -965,6 +981,7 @@ function askTeacher(kind) {
    وإعادة محاولة تلقائية لو الخدمة المجانية قالت استنى (رد واحد كل 45 ثانية لكل IP). */
 function askSend(msgs, name, kind, isRetry, attempt) {
   const tries = attempt || 0;
+  if (!state.settings.liveAi) return;
   const a = ui.ask;
   a.busy = true;
   a.hint = '';
@@ -974,8 +991,20 @@ function askSend(msgs, name, kind, isRetry, attempt) {
   const url = (state.settings.aiUrl || '').trim() || TEACH_ENDPOINT;
   const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
   const killer = ctl ? setTimeout(() => ctl.abort(), 65000) : null;
+  const early = setTimeout(() => {
+    if (!a.busy || a.answer) return;
+    const q = String((msgs[msgs.length - 1] || {}).content || '');
+    const loc = localExplain(q, name);
+    if (loc) {
+      a.answer = loc.text;
+      a.hint = 'ده الشرح الجاهز من المرجع. لسه بحاول أجيب شرح أوسع…';
+    } else {
+      a.hint = 'بحاول أجيب شرح أوسع… الشرح الجاهز من المرجع موجود في بصمة المادة.';
+    }
+    render();
+  }, 8000);
   const slow = setTimeout(() => { if (a.busy) { a.hint = 'الخدمة بطيئة شوية… استحمل لحظة'; render(); } }, 12000);
-  const done = () => { clearTimeout(killer); clearTimeout(slow); };
+  const done = () => { clearTimeout(killer); clearTimeout(slow); clearTimeout(early); };
 
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: TEACH_MODEL, messages: msgs }), signal: ctl ? ctl.signal : undefined })
     .then((r) => r.text().then((t) => ({ ok: r.ok, status: r.status, t: t })))
@@ -1181,6 +1210,73 @@ function viewBank() {
   }
   html += '</div>';
   return html;
+}
+
+
+/* ---------------- شرح جاهز من المرجع: من غير نت ----------------
+   بيطابق سؤال الطالب مع الأنماط والفخاخ وأسئلة البنك اللي عندنا،
+   ولو لقى مطابقة كويسة بيرد فورًا بالشرح المحفوظ بدل ما يستنى أي خدمة. */
+const AR_STOP = ['اشرح', 'اشرحلي', 'اشرحلى', 'الدرس', 'درس', 'في', 'من', 'عن', 'ايه', 'هو', 'هي', 'يعني', 'معني', 'الفرق', 'بين', 'ازاي', 'عايز', 'افهم', 'مش', 'فاهم', 'قوللي', 'لو', 'سمحت', 'اللي', 'ده', 'دي', 'علي', 'على', 'الي', 'مع', 'ولا', 'او', 'ان'];
+
+function normAr(x) {
+  return String(x || '')
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[إأآا]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[^\u0621-\u064Aa-zA-Z0-9\s]/g, ' ')
+    .toLowerCase();
+}
+
+function toks(x) {
+  return normAr(x).split(/\s+/).filter((w) => w.length > 2 && AR_STOP.indexOf(w) < 0);
+}
+
+function localExplain(q, name) {
+  const ex = examFor(name);
+  if (!ex) return null;
+  const qt = toks(q);
+  if (!qt.length) return null;
+  const score = (txt) => {
+    const t = toks(txt);
+    let sc = 0;
+    qt.forEach((w) => { if (t.some((x) => x.indexOf(w) === 0 || w.indexOf(x) === 0)) sc++; });
+    return sc;
+  };
+  let best = null;
+  let bs = 0;
+  (ex.patterns || []).forEach((pt) => {
+    const sc = score(pt.t + ' ' + pt.d) * 1.4;
+    if (sc > bs) { bs = sc; best = { kind: 'pattern', p: pt }; }
+  });
+  (ex.traps || []).forEach((tp) => {
+    const sc = score(tp.t + ' ' + tp.d) * 1.25;
+    if (sc > bs) { bs = sc; best = { kind: 'trap', t: tp }; }
+  });
+  (BANK[name] || []).forEach((bq) => {
+    const sc = score(bq.q + ' ' + bq.why);
+    if (sc > bs) { bs = sc; best = { kind: 'bank', b: bq }; }
+  });
+  if (!best || bs < 2) return null;
+
+  let out = '';
+  if (best.kind === 'pattern') {
+    out = 'النمط: ' + best.p.t + '\n' + best.p.d;
+    if (best.p.y && best.p.y.length) out += '\nظهرت في: ' + best.p.y.join(' • ');
+    const near = (ex.traps || []).filter((tp) => score(tp.t + ' ' + tp.d) > 0).slice(0, 1);
+    if (near.length) out += '\n\nالفخ اللي بيتكرر معاه: ' + near[0].t + '\n' + near[0].d;
+  } else if (best.kind === 'trap') {
+    out = 'الفخ: ' + best.t.t + '\n' + best.t.d;
+  } else {
+    out = 'سؤال على النمط ده: ' + best.b.q + '\nالإجابة: ' + best.b.o[best.b.a] + '\nليه: ' + best.b.why;
+  }
+  const qs = (BANK[name] || []).filter((bq) => bq !== (best.b || {})).slice(0, 2);
+  if (qs.length && best.kind !== 'bank') {
+    out += '\n\nأسئلة على نفس النمط:';
+    qs.forEach((bq) => { out += '\n• ' + bq.q + ' → ' + bq.o[bq.a]; });
+  }
+  out += '\n\nمن المرجع: بصمة ' + name + ' اللي في التطبيق.';
+  return { text: out, title: best.kind };
 }
 
 /* ---------------- كروت المراجعة: من غير نت خالص ----------------
@@ -1446,14 +1542,13 @@ function viewAiGate() {
 }
 
 function viewTeacher() {
-  if (!state.settings.liveAi) return viewAiGate();
   const a = ui.ask;
   const subs = state.subjects;
   if (!a.subjectId && subs.length) a.subjectId = subs[0].id;
   let html = '<div class="hero"><div class="hero-top"><div><div class="hero-date">المدرس</div>' +
     '<div class="hero-title">اسأل وأنا أشرحلك</div>' +
     '<div class="hero-sub">بيشرح من بصمة امتحان مادتك، ومش بيخرج عن المنهج</div></div>' +
-    '<span class="chip">فاضلك ' + askLeft() + ' سؤال النهاردة (على جهازك)</span></div></div>';
+    '<span class="chip">' + (state.settings.liveAi ? 'فاضلك ' + askLeft() + ' سؤال النهاردة (على جهازك)' : 'شرح جاهز من غير نت') + '</span></div></div>';
 
   html += '<div class="card"><div class="small muted" style="margin-bottom:8px">اختار المادة</div>' +
     '<div class="chips" style="margin-bottom:0">' +
@@ -1464,8 +1559,8 @@ function viewTeacher() {
     '<label class="small muted" for="askq">سؤالك</label>' +
     '<textarea id="askq" class="ask-in" data-act="ask-q" rows="3" placeholder="مثال: مش فاهم الفرق بين الوسيط والربيع التاني">' + esc(a.q) + '</textarea>' +
     '<button class="big-btn" data-act="ask-go" type="button"' + (a.busy ? ' disabled' : '') + '>' + (a.busy ? 'بيفكر…' : 'اشرحلي') + '</button>' +
-    '<button class="btn ghost wide" data-act="quiz-start" type="button">اختبرني على المادة دي (3 أسئلة)</button>' +
-    '<p class="tiny">الشرح محتاج نت. بصمة الامتحان والفخاخ شغالين أوفلاين عادي.</p></div>';
+    (state.settings.liveAi ? '<button class="btn ghost wide" data-act="quiz-start" type="button">اختبرني على المادة دي (3 أسئلة)</button>' : '') +
+    '<p class="tiny">الأسئلة اللي على أنماط بصمة مادتك بتتشرح فوراً من المرجع من غير نت. غير كده محتاج نت.</p></div>';
 
   if (a.err) html += '<div class="note" style="margin-top:12px"><div>' + esc(a.err) + '</div></div>';
   if (a.err && !a.busy) html += '<button class="btn ghost wide" data-act="ask-retry" type="button">جرب تاني</button>';

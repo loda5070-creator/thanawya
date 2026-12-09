@@ -1590,7 +1590,8 @@ function viewExam() {
 
   if (ex.caveat) html += '<div class="note"><div>' + esc(ex.caveat) + '</div></div>';
   html += '<button class="btn ghost wide" data-act="ask-from-exam" data-id="' + s.id + '" type="button">مش فاهم حاجة؟ اسأل المدرس</button>' +
-    '<button class="btn ghost wide" data-act="exam-start" data-id="' + s.id + '" type="button">جو الامتحان (' + examMinutes(ex) + ' دقيقة بعداد)</button>';
+    '<button class="btn ghost wide" data-act="exam-start" data-id="' + s.id + '" type="button">جو الامتحان (' + examMinutes(ex) + ' دقيقة بعداد)</button>' +
+    '<button class="fab-ask" data-act="ask-here" type="button">اسأل المدرس</button>';
   return html;
 }
 
@@ -1737,6 +1738,26 @@ function bind() {
     if (act === 'quiz-grade') {
       if (!Object.keys(ui.quiz.picks).length) { toast('جاوب على سؤال واحد على الأقل'); return; }
       ui.quiz.graded = true; render(); return;
+    }
+    if (act === 'ask-here') {
+      /* المدرس العائم: بيعرف المادة من الشاشة اللي الطالب واقف عليها،
+         والمحور من الكارت الأقرب لنص الشاشة وقت الضغط. */
+      const cards = Array.from(document.querySelectorAll('.pat'));
+      const mid = window.innerHeight / 2;
+      let best = null, bd = 1e9;
+      cards.forEach((c) => {
+        const r = c.getBoundingClientRect();
+        const d = Math.abs((r.top + r.bottom) / 2 - mid);
+        if (d < bd) { bd = d; best = c; }
+      });
+      const h = best ? best.querySelector('.pat-h b') : null;
+      const axis = h ? (h.textContent || '').trim() : '';
+      ui.ask = blankAsk();
+      ui.ask.subjectId = ui.examSubject;
+      ui.ask.q = axis ? ('اشرحلي النمط ده: ' + axis + ' — إيه اللي بيروح منه الدرجات وإزاي أحله صح؟') : '';
+      ui.view = 'teacher';
+      render();
+      return;
     }
     if (act === 'exam-start') { examStart(btn.dataset.id); return; }
     if (act === 'exam-submit') { examFinish(false); return; }

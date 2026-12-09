@@ -292,3 +292,9 @@ i.good{background:var(--good)} i.mid{background:var(--mid)} i.low{background:var
 .exam-name{font-size:18px;font-weight:800;color:var(--muted)}
 .exam-clock{font-size:64px;font-weight:800;color:var(--brand);letter-spacing:1px;line-height:1.2;font-variant-numeric:tabular-nums;margin:8px 0}
 .exam-meta{font-size:14px;color:var(--muted)}
+
+/* ---------- المدرس العائم ---------- */
+.fab-ask{position:fixed;bottom:86px;left:50%;transform:translateX(-50%);z-index:40;
+  background:var(--brand);color:#fff;border:0;border-radius:999px;padding:14px 22px;
+  font-size:15px;font-weight:800;box-shadow:0 8px 20px rgba(0,0,0,.18);min-height:48px}
+.fab-ask:active{transform:translateX(-50%) scale(.98)}

@@ -563,7 +563,7 @@ function defaultState() {
     system: null,
     track: null,
     subjects: [],
-    settings: { daily: 180, work: 25, brk: 5, aiUrl: '' },
+    settings: { daily: 180, work: 25, brk: 5, aiUrl: '', liveAi: false },
     log: {},
     done: {},
     plan: [],
@@ -573,6 +573,7 @@ function defaultState() {
     exam: null,
     cache: {},
     quizCache: {},
+    drill: null,
     ready: false,
     helpSeen: false
   };
@@ -588,7 +589,7 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaultState();
     const s = Object.assign(defaultState(), JSON.parse(raw));
-    s.settings = Object.assign({ daily: 180, work: 25, brk: 5, aiUrl: '' }, s.settings || {});
+    s.settings = Object.assign({ daily: 180, work: 25, brk: 5, aiUrl: '', liveAi: false }, s.settings || {});
     if (!Array.isArray(s.subjects)) s.subjects = [];
     if (!Array.isArray(s.plan)) s.plan = [];
     return s;
@@ -1062,6 +1063,65 @@ function refCard(name) {
 
 
 
+/* ---------------- كروت المراجعة: من غير نت خالص ----------------
+   كل كارت مبني من بيانات بصمة الامتحان نفسها (الأنماط والفخاخ) اللي في التطبيق،
+   فمفيش محتوى جديد بيتألف هنا. الطالب بيقيّم نفسه: عرفتها / مش عارف. */
+function drillDeck(subjectId) {
+  const s = subById(subjectId);
+  const ex = s && examFor(s.name);
+  if (!ex) return [];
+  const cards = [];
+  ex.patterns.forEach((p) => cards.push({
+    k: 'نمط',
+    q: p.t,
+    a: p.d,
+    y: (p.y || []).join(' • ')
+  }));
+  ex.traps.forEach((t) => cards.push({ k: 'فخ', q: t.t, a: t.d, y: '' }));
+  return cards;
+}
+
+function drillStart(subjectId) {
+  const deck = drillDeck(subjectId);
+  if (!deck.length) { toast('مفيش كروت للمادة دي لسه'); return; }
+  ui.drill = { subjectId: subjectId, deck: deck, i: 0, shown: false, known: 0, missed: [] };
+  ui.view = 'drill';
+  save(); render();
+}
+
+function viewDrill() {
+  const d = ui.drill;
+  if (!d) return '<div class="card"><p class="muted">اختار مادة وابدأ من بصمة الامتحان.</p></div>';
+  const s = subById(d.subjectId) || {};
+  if (d.i >= d.deck.length) {
+    const total = d.deck.length;
+    const pct = Math.round((d.known / total) * 100);
+    return '<div class="hero"><div class="hero-top"><div><div class="hero-date">خلصت الكروت</div>' +
+      '<div class="hero-title">' + esc(s.name || '') + '</div></div></div></div>' +
+      '<div class="card" style="margin-top:12px">' +
+      '<div class="row"><span class="row-k">عرفت</span><span class="row-v">' + d.known + ' من ' + total + '</span></div>' +
+      '<div class="row total"><span class="row-k">نسبة اللي عرفته</span><span class="row-v">' + pct + '%</span></div></div>' +
+      (d.missed.length ? '<button class="big-btn" data-act="drill-missed" type="button">ذاكر اللي مش عارفه (' + d.missed.length + ')</button>' : '') +
+      '<button class="btn ghost wide" data-act="drill-again" type="button">ابدأ الكروت تاني</button>' +
+      '<button class="btn ghost wide" data-act="goto" data-view="revision" type="button">رجوع للمراجعة</button>';
+  }
+  const c = d.deck[d.i];
+  let html = '<div class="drill-top"><span class="chip">' + (d.i + 1) + ' / ' + d.deck.length + '</span>' +
+    '<span class="chip">' + esc(c.k) + '</span></div>' +
+    '<div class="drill-card"><div class="drill-q">' + esc(c.q) + '</div>';
+  if (d.shown) {
+    html += '<div class="drill-a">' + esc(c.a) + '</div>' +
+      (c.y ? '<div class="small muted">ظهرت في: ' + esc(c.y) + '</div>' : '') +
+      '<div class="drill-btns">' +
+      '<button class="big-btn" data-act="drill-known" type="button">عرفتها</button>' +
+      '<button class="btn ghost wide" data-act="drill-miss" type="button">مش عارف</button></div>';
+  } else {
+    html += '<button class="big-btn" data-act="drill-show" type="button">وريني الإجابة</button>';
+  }
+  html += '</div>';
+  return html;
+}
+
 /* ---------------- جو الامتحان: عدّاد بلجنة، من غير مساعدة ----------------
    الوقت بيتحسب من ساعة الموبايل (start)، فلو الشاشة قفلت أو الصفحة اتعملها reload العدّاد بيكمل صح. */
 let exTimer = null;
@@ -1251,7 +1311,22 @@ function viewQuiz() {
   return html;
 }
 
+/* المدرس الحي مقفول افتراضياً. التطبيق كله شغال من غيره،
+   والشاشة دي بتشرح الحد وبتودّي على البديل من غير ما تزعّل حد. */
+function viewAiGate() {
+  return '<div class="hero"><div class="hero-top"><div><div class="hero-date">المدرس</div>' +
+    '<div class="hero-title">المدرس الحي مقفول</div>' +
+    '<div class="hero-sub">التطبيق شغال من غير نت</div></div></div></div>' +
+    '<div class="card" style="margin-top:12px">' +
+    '<p>الجدول، المؤقت، بصمة الامتحان، جو الامتحان، وكروت المراجعة كلهم شغالين من غير نت خالص.</p>' +
+    '<p class="small muted" style="margin-top:8px">المدرس الحي بيستخدم خدمة خارجية مسموحة من 16 سنة، وبتبعت سؤالك للخدمة. لو سنك أقل من 16 استخدم بنك الأسئلة، أو خلي حد كبير معاك.</p>' +
+    '</div>' +
+    '<button class="big-btn" data-act="ai-on" type="button">أنا 16 سنة أو أكبر، فعّل المدرس الحي</button>' +
+    '<button class="btn ghost wide" data-act="ai-under16" type="button">أنا أصغر من 16، وريني البديل</button>';
+}
+
 function viewTeacher() {
+  if (!state.settings.liveAi) return viewAiGate();
   const a = ui.ask;
   const subs = state.subjects;
   if (!a.subjectId && subs.length) a.subjectId = subs[0].id;
@@ -1332,6 +1407,8 @@ function render() {
   else if (ui.view === 'teacher') v.innerHTML = viewTeacher();
   else if (ui.view === 'quiz') v.innerHTML = viewQuiz();
   else if (ui.view === 'exmode') v.innerHTML = viewExamMode();
+  else if (ui.view === 'drill') v.innerHTML = viewDrill();
+  else if (ui.view === 'aigate') v.innerHTML = viewAiGate();
   else v.innerHTML = viewSubjects();
   if (ui.view === 'exmode' && state.exam) {
     const tick = () => {
@@ -1645,6 +1722,7 @@ function viewExam() {
   if (ex.caveat) html += '<div class="note"><div>' + esc(ex.caveat) + '</div></div>';
   html += '<button class="btn ghost wide" data-act="ask-from-exam" data-id="' + s.id + '" type="button">مش فاهم حاجة؟ اسأل المدرس</button>' +
     '<button class="btn ghost wide" data-act="exam-start" data-id="' + s.id + '" type="button">جو الامتحان (' + examMinutes(ex) + ' دقيقة بعداد)</button>' +
+    '<button class="btn ghost wide" data-act="drill-start" data-id="' + s.id + '" type="button">كروت المراجعة (من غير نت)</button>' +
     '<div style="height:70px"></div>' +
     '<button class="fab-ask" data-act="ask-here" type="button">اسأل المدرس</button>';
   return html;
@@ -1699,7 +1777,10 @@ function viewSubjects() {
     '<div class="field"><label>رابط خدمة الشرح</label>' +
     '<input type="url" data-act="ai-url" placeholder="https://..." value="' + esc(state.settings.aiUrl) + '" dir="ltr" /></div>' +
     '<div class="muted small">اختياري — لو عندك بروكسي خاص للشرح حط رابطه هنا، وسيبه فاضي وهيوصل للخدمة المجانية.</div>' +
-    '<button class="btn ghost wide" data-act="ai-test" type="button">اختبر الرابط</button></div>';
+    '<button class="btn ghost wide" data-act="ai-test" type="button">اختبر الرابط</button>' +
+    (state.settings.liveAi
+      ? '<button class="btn ghost wide" data-act="ai-off" type="button">اقفل المدرس الحي</button>'
+      : '<button class="btn ghost wide" data-act="ai-gate" type="button">فعّل المدرس الحي (اختياري)</button>') + '</div>';
 
   html += '<div style="margin-top:18px"><button class="btn ghost wide" data-act="reset">امسح كل البيانات وابدأ من جديد</button></div>';
   return html;
@@ -1794,6 +1875,31 @@ function bind() {
       if (!Object.keys(ui.quiz.picks).length) { toast('جاوب على سؤال واحد على الأقل'); return; }
       ui.quiz.graded = true; render(); return;
     }
+    if (act === 'ai-on') { state.settings.liveAi = true; save(); ui.view = 'teacher'; toast('اتفتح. لو حسّيت إن الشرح مش مناسب، اقفله من الإعدادات.'); render(); return; }
+    if (act === 'ai-off') { state.settings.liveAi = false; save(); ui.view = 'aigate'; render(); return; }
+    if (act === 'ai-gate') { ui.view = 'aigate'; render(); return; }
+    if (act === 'ai-under16') {
+      ui.view = 'revision';
+      toast('تمام. بصمة الامتحان وكروت المراجعة شغالين من غير نت وشرحهم كامل. لو حبيت المدرس الحي، خلي حد كبير يفعّله معاك.');
+      render(); return;
+    }
+    if (act === 'drill-start') { drillStart(btn.dataset.id); return; }
+    if (act === 'drill-show') { ui.drill.shown = true; render(); return; }
+    if (act === 'drill-known') {
+      if (!ui.drill) return;
+      ui.drill.known++; ui.drill.i++; ui.drill.shown = false; save(); render(); return;
+    }
+    if (act === 'drill-miss') {
+      if (!ui.drill) return;
+      ui.drill.missed.push(ui.drill.deck[ui.drill.i]);
+      ui.drill.i++; ui.drill.shown = false; save(); render(); return;
+    }
+    if (act === 'drill-missed') {
+      const cards = ui.drill.missed.slice();
+      ui.drill = { subjectId: ui.drill.subjectId, deck: cards, i: 0, shown: false, known: 0, missed: [] };
+      save(); render(); return;
+    }
+    if (act === 'drill-again') { drillStart(ui.drill.subjectId); return; }
     if (act === 'ask-here') {
       /* المدرس العائم: بيعرف المادة من الشاشة اللي الطالب واقف عليها،
          والمحور من الكارت الأقرب لنص الشاشة وقت الضغط. */

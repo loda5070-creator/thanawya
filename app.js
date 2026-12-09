@@ -1766,7 +1766,7 @@ function closeHelp() {
 
 function render() {
   const onb = el('onboard'), main = el('main'), tabbar = el('tabbar');
-  if (!setupDone()) {
+  if (!setupDone() || ui.change) {
     onb.hidden = false; main.hidden = true; tabbar.hidden = true;
     closeHelp();
     renderOnboard();
@@ -1815,10 +1815,11 @@ function renderOnboard() {
   const step = ui.step;
 
   if (step === 'year') {
-    box.innerHTML = '<div class="mark">' + logo() + '</div>' +
+    box.innerHTML = (ui.change ? '<button class="back" data-act="change-cancel" type="button">رجوع من غير تغيير</button>' : '<div class="mark">' + logo() + '</div>') +
       '<h1 class="q-title">إنت في سنة كام؟</h1>' +
+      (ui.change ? '<p class="q-sub">بتغير السنة أو الشعبة. مواعيد الامتحانات والمواد اللي ضفتها بإيدك هتفضل محفوظة.</p>' : '') +
       '<div class="choices">' +
-      [3, 2, 1].map((y) => '<button class="choice" data-act="year" data-year="' + y + '" type="button">' +
+      [3, 2, 1].map((y) => '<button class="choice' + (ui.change && state.year === y ? ' on' : '') + '" data-act="year" data-year="' + y + '" type="button">' +
         '<b>' + YEAR_NAME[y] + '</b><span>' + (y === 3 ? 'سنة الامتحان' : 'من أول السنة للامتحان') + '</span></button>').join('') +
       '</div>';
     return;
@@ -2243,7 +2244,9 @@ function subStatus(s) {
 /* ---------------- المواد ---------------- */
 function viewSubjects() {
   let html = '<h3 class="sec-title">إنت في</h3><div class="card"><b>' + YEAR_NAME[state.year] + ' • ' + SYSTEMS[state.system].name + '</b>' +
-    '<div class="muted small">' + esc((CURRICULUM[state.year][state.system][state.track] || {}).name || '') + '</div></div>';
+    '<div class="muted small">' + esc((CURRICULUM[state.year][state.system][state.track] || {}).name || '') + '</div>' +
+    '<button class="btn ghost wide" data-act="change-year" type="button" style="margin-top:10px">غيّر السنة أو الشعبة</button>' +
+    '<p class="tiny">التغيير مش بيمسح حاجة: مواعيد الامتحانات والمواد اللي ضفتها بإيدك بتفضل زي ما هي.</p></div>';
 
   const cur = (CURRICULUM[state.year] && CURRICULUM[state.year][state.system] && CURRICULUM[state.year][state.system][state.track]) || null;
   const missing = cur ? cur.subjects.map((x) => x[0]).filter((n) => !state.subjects.some((s) => s.name === n)) : [];
@@ -2331,6 +2334,14 @@ function bind() {
     if (!btn) return;
     const act = btn.dataset.act;
 
+    if (act === 'change-year') {
+      ui.change = true; ui.step = 'year';
+      save(); render(); return;
+    }
+    if (act === 'change-cancel') {
+      ui.change = false; ui.step = 'year';
+      save(); render(); return;
+    }
     if (act === 'year') {
       state.year = Number(btn.dataset.year);
       ui.step = 'system';
@@ -2356,6 +2367,7 @@ function bind() {
     }
     if (act === 'finish') {
       state.ready = true;
+      ui.change = false;
       replan(true);
       ui.view = 'today';
       save(); render();

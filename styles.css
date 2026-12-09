@@ -301,7 +301,7 @@ i.good{background:var(--good)} i.mid{background:var(--mid)} i.low{background:var
 
 /* ---------- كروت المراجعة ---------- */
 .drill-top{display:flex;gap:8px;justify-content:flex-start;align-items:center;margin:6px 0 12px}
-.drill-top .chip{white-space:nowrap}
+.drill-top .chip{white-space:nowrap;background:#eaf1ee;color:#2f5d4d;border:1px solid var(--hair);padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700}
 .drill-card{background:var(--card);border:1px solid var(--hair);border-radius:18px;padding:18px}
 .drill-q{font-size:20px;font-weight:800;line-height:1.6;margin-bottom:12px}
 .drill-a{font-size:15px;line-height:1.9;background:#f4f7f5;border-radius:12px;padding:12px;margin-bottom:8px}

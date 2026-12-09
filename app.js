@@ -1805,6 +1805,13 @@ function viewRevision() {
       '<div class="ex-chips">' + ex.branches.map((b) => '<span class="chip-s">' + esc(b.name) + ' ' + (b.marks != null ? b.marks : b.q) + '</span>').join('') + '</div>' +
       '<button class="s-go wide-go" data-act="exam" data-subject="' + s.id + '">بصمة الامتحان (' + ex.patterns.length + ' نمط)</button></div>';
   });
+  if (bankSubjects().length) {
+    let nb = 0;
+    bankSubjects().forEach((x) => { nb += (BANK[x.name] || []).length; });
+    html += '<h3 class="sec-title">بنك الأسئلة</h3><div class="card">' +
+      '<p class="small muted">أسئلة اختيار من متعدد بإجاباتها وشرحها ومن المرجع، من غير نت.</p>' +
+      '<button class="btn ghost wide" data-act="bank-open" type="button" style="margin-top:10px">افتح بنك الأسئلة (' + nb + ' سؤال)</button></div>';
+  }
   return html;
 }
 
@@ -2028,6 +2035,7 @@ function bind() {
       toast('تمام. بصمة الامتحان وكروت المراجعة شغالين من غير نت وشرحهم كامل. لو حبيت المدرس الحي، خلي حد كبير يفعّله معاك.');
       render(); return;
     }
+    if (act === 'bank-open') { ui.bank = null; ui.view = 'bank'; render(); return; }
     if (act === 'bank-subj') { bankStart(btn.dataset.id); return; }
     if (act === 'bank-pick') {
       if (!ui.bank || ui.bank.pick >= 0) return;

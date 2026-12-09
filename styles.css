@@ -275,3 +275,14 @@ i.good{background:var(--good)} i.mid{background:var(--mid)} i.low{background:var
 .ref-row b{display:block;font-size:15.5px;font-weight:800;line-height:1.4}
 .ref-row span{display:block;font-size:13.5px;line-height:1.6;margin-top:2px}
 .ref-sep{height:1px;background:var(--line);margin:6px 0}
+
+/* ---------- الاختبار القصير ---------- */
+.q-card{padding:16px}
+.q-num{font-size:13px;font-weight:800;color:var(--brand);margin-bottom:6px}
+.q-text{font-size:16.5px;font-weight:700;line-height:1.7;margin-bottom:10px}
+.q-opt{display:block;width:100%;text-align:right;background:var(--card);border:1px solid var(--hair);
+  border-radius:12px;padding:13px 14px;font-size:16px;margin-bottom:8px;min-height:48px;line-height:1.5}
+.q-opt.on{border-color:var(--brand);background:var(--brand-soft);font-weight:700}
+.q-opt.ok{border-color:var(--good);background:var(--brand-soft);font-weight:700}
+.q-opt.bad{border-color:var(--danger);background:#fbeceb}
+.q-why{margin-top:6px;font-size:14.5px;line-height:1.7}

@@ -2007,11 +2007,23 @@ function viewLesson() {
   const x = list[L.i];
   if (!x) return '<div class="card"><p class="muted">الدرس مش موجود.</p></div>';
   const src = (typeof LESSON_SOURCES !== 'undefined' && LESSON_SOURCES[x.src]) || null;
+  /* وضع «اشرحلي الدرس»: الشرح الجاهز بس، من غير أي نت. */
+  if (ui.lessonSay && x.body && x.body.length) {
+    return '<button class="back" data-act="lesson-say-off" type="button">رجّع لكل الدرس</button>' +
+      '<div class="hero"><div class="hero-top"><div><div class="hero-date">شرح الدرس</div>' +
+      '<div class="hero-title">' + esc(x.title) + '</div></div></div></div>' +
+      '<div class="card">' + x.body.map((t) => '<p class="small lp">' + esc(t) + '</p>').join('') + '</div>' +
+      '<div class="card"><div class="small muted">المصدر: ' + esc(src ? src.book : '') + ' — صفحة ' + esc(x.pages || '') +
+      '</div><p class="tiny">الشرح ده جاهز جوه التطبيق، بيشتغل من غير نت.</p></div>';
+  }
   let h = '<button class="back" data-act="lesson-list" data-id="' + s.id + '" type="button">كل دروس ' + esc(s.name) + '</button>' +
     '<div class="hero"><div class="hero-top"><div><div class="hero-date">' + esc(x.unit || '') + '</div>' +
     '<div class="hero-title">' + esc(x.title) + '</div>' +
     (x.by ? '<div class="hero-sub">' + esc(x.by) + '</div>' : '') + '</div></div></div>' +
     '<div class="card"><p class="small">' + esc(x.gist) + '</p></div>';
+  if (x.body && x.body.length) {
+    h += '<button class="big-btn" data-act="lesson-say" type="button">اشرحلي الدرس</button>';
+  }
   if (x.body && x.body.length) {
     h += '<h3 class="sec-title">الشرح</h3><div class="card">' +
       x.body.map((t) => '<p class="small lp">' + esc(t) + '</p>').join('') + '</div>';
@@ -2313,8 +2325,10 @@ function bind() {
       if (!state.timer) tStart('work', ui.timerSubject); else render();
       return;
     }
+    if (act === 'lesson-say') { ui.lessonSay = true; render(); window.scrollTo(0, 0); return; }
+    if (act === 'lesson-say-off') { ui.lessonSay = false; render(); return; }
     if (act === 'lesson-list') { ui.lesson = { subjectId: btn.dataset.id, i: -1 }; ui.view = 'lesson'; render(); return; }
-    if (act === 'lesson-open') { ui.lesson = { subjectId: btn.dataset.id, i: Number(btn.dataset.i) || 0 }; ui.view = 'lesson'; render(); return; }
+    if (act === 'lesson-open') { ui.lessonSay = false; ui.lesson = { subjectId: btn.dataset.id, i: Number(btn.dataset.i) || 0 }; ui.view = 'lesson'; render(); return; }
     if (act === 'lesson-back') { ui.view = 'subjects'; render(); return; }
     if (act === 'sub-del') {
       state.subjects = state.subjects.filter((s) => s.id !== btn.dataset.id);

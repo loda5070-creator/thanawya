@@ -1025,15 +1025,13 @@ function askSend(msgs, name, kind, isRetry, attempt) {
           const wait = (m ? Number(m[1]) : 45) + tries * 20;
           a.busy = true;
           a.hint = '';
-          a.err = 'الخدمة عليها زحمة دلوقتي. بحاول لوحدي تاني بعد ' + wait + ' ثانية… (محاولة ' + (tries + 2) + ' من 3)';
+          a.err = 'بحاول أجيب شرح أوسع بعد ' + wait + ' ثانية… والشرح الجاهز عندك تحت في نفس الوقت.';
           render();
           setTimeout(() => askSend(msgs, name, kind, true, tries + 1), (wait + 2) * 1000);
           return;
         }
         a.busy = false;
-        a.err = limited
-          ? 'لسه الخدمة المجانية مقفولة مؤقتًا. استنى دقيقة واضغط «جرب تاني».'
-          : askErrorText(res.status, body) + ' (كود ' + res.status + ')';
+        a.err = 'الشرح الجاهز عندك تحت. الإضافة الأوسع مش متاحة دلوقتي، وتقدر تجرب تاني بعد شوية.';
         render();
         return;
       }
@@ -1046,7 +1044,7 @@ function askSend(msgs, name, kind, isRetry, attempt) {
         a.history = a.history.concat([{ role: 'assistant', content: a.answer }]);
         a.err = '';
       } else {
-        a.err = 'الخدمة ردت فاضي. جرب تاني.';
+        a.err = 'الشرح الجاهز عندك تحت، وده اللي محتاجه للمذاكرة.';
       }
       render();
     })
@@ -1054,9 +1052,7 @@ function askSend(msgs, name, kind, isRetry, attempt) {
       done();
       a.busy = false;
       a.hint = '';
-      a.err = (err && err.name === 'AbortError')
-        ? 'الخدمة خدت وقت أطول من دقيقة. جرب تاني.'
-        : 'مفيش اتصال بالخدمة. اتأكد من النت وجرب تاني.';
+      a.err = 'الشرح الجاهز عندك تحت. الإضافة الأوسع محتاجة نت، ولو النت رجع هتوصلك لوحدها.';
       render();
     });
 }
@@ -2015,8 +2011,12 @@ function viewLesson() {
     '<div class="hero"><div class="hero-top"><div><div class="hero-date">' + esc(x.unit || '') + '</div>' +
     '<div class="hero-title">' + esc(x.title) + '</div>' +
     (x.by ? '<div class="hero-sub">' + esc(x.by) + '</div>' : '') + '</div></div></div>' +
-    '<div class="card"><p class="small">' + esc(x.gist) + '</p></div>' +
-    '<h3 class="sec-title">أهم النقط</h3><div class="card">' +
+    '<div class="card"><p class="small">' + esc(x.gist) + '</p></div>';
+  if (x.body && x.body.length) {
+    h += '<h3 class="sec-title">الشرح</h3><div class="card">' +
+      x.body.map((t) => '<p class="small lp">' + esc(t) + '</p>').join('') + '</div>';
+  }
+  h += '<h3 class="sec-title">أهم النقط</h3><div class="card">' +
     x.points.map((t) => '<p class="small">• ' + esc(t) + '</p>').join('') + '</div>';
   if (x.terms && x.terms.length) h += '<h3 class="sec-title">مصطلحات</h3><div class="card">' +
     x.terms.map((t) => '<p class="small"><b>' + esc(t.t) + ':</b> ' + esc(t.d) + '</p>').join('') + '</div>';

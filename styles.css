@@ -310,3 +310,9 @@ i.good{background:var(--good)} i.mid{background:var(--mid)} i.low{background:var
 /* ---------- سطر الراحة في الجلسات ---------- */
 .sess.rest{background:#f6f8f7;border-style:dashed}
 .sess.rest .s-name{font-weight:700;color:#5c6b64}
+
+/* ---------- بنك الأسئلة ---------- */
+.opt{display:block;width:100%;text-align:right;background:#fff;border:1px solid var(--hair);
+  border-radius:12px;padding:14px;margin-top:8px;font-size:15px;min-height:48px;color:inherit}
+.opt.right{background:#e8f4ee;border-color:#3d8b6a;font-weight:700}
+.opt.wrong{background:#fdecea;border-color:#c0503f}

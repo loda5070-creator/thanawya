@@ -286,3 +286,9 @@ i.good{background:var(--good)} i.mid{background:var(--mid)} i.low{background:var
 .q-opt.ok{border-color:var(--good);background:var(--brand-soft);font-weight:700}
 .q-opt.bad{border-color:var(--danger);background:#fbeceb}
 .q-why{margin-top:6px;font-size:14.5px;line-height:1.7}
+
+/* ---------- جو الامتحان ---------- */
+.exam-box{max-width:520px;margin:24px auto;text-align:center;background:var(--card);border:1px solid var(--hair);border-radius:20px;padding:24px 18px}
+.exam-name{font-size:18px;font-weight:800;color:var(--muted)}
+.exam-clock{font-size:64px;font-weight:800;color:var(--brand);letter-spacing:1px;line-height:1.2;font-variant-numeric:tabular-nums;margin:8px 0}
+.exam-meta{font-size:14px;color:var(--muted)}

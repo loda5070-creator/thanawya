@@ -572,6 +572,7 @@ function defaultState() {
     ask: { day: '', used: 0 },
     exam: null,
     cache: {},
+    quizCache: {},
     ready: false,
     helpSeen: false
   };
@@ -1162,6 +1163,16 @@ function quizStart() {
   const q = ui.quiz;
   if (q.busy) return;
   const name = (subById(q.subjectId || ui.ask.subjectId) || {}).name || 'مادة';
+  /* كاش أسئلة الاختبار: نفس المادة = نفس الـ3 أسئلة في نفس اليوم،
+     فبتشتغل من غير نت ومن غير ما تضرب الخدمة تاني. */
+  const dayKey = new Date().toISOString().slice(0, 10);
+  const cached = state.quizCache && state.quizCache[q.subjectId];
+  if (cached && cached.day === dayKey && Array.isArray(cached.items) && cached.items.length) {
+    q.busy = false; q.err = ''; q.picks = {}; q.graded = false;
+    q.items = cached.items.slice(0, 3);
+    render();
+    return;
+  }
   q.busy = true; q.err = ''; q.items = []; q.picks = {}; q.graded = false;
   render();
   const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -1186,6 +1197,9 @@ function quizStart() {
       const items = parseQuiz(body);
       if (!items.length) { q.err = 'الأسئلة رجعت مش مفهومة. جرب تاني.'; render(); return; }
       q.items = items.slice(0, 3);
+      if (!state.quizCache) state.quizCache = {};
+      state.quizCache[q.subjectId] = { day: dayKey, items: q.items };
+      save();
       render();
     })
     .catch(() => { clearTimeout(killer); q.busy = false; q.err = 'مش عارف أجهز الأسئلة. اتأكد من النت وجرب تاني.'; render(); });

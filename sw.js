@@ -1,5 +1,5 @@
 /* مذاكرتي — service worker: التطبيق يشتغل أوفلاين بعد أول فتح */
-const VERSION = 'mt-v44';
+const VERSION = 'mt-v45';
 const ASSETS = [
   './',
   './index.html',

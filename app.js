@@ -1106,7 +1106,7 @@ function viewDrill() {
       '<button class="btn ghost wide" data-act="goto" data-view="revision" type="button">رجوع للمراجعة</button>';
   }
   const c = d.deck[d.i];
-  let html = '<div class="drill-top"><span class="chip">' + (d.i + 1) + ' / ' + d.deck.length + '</span>' +
+  let html = '<div class="drill-top"><span class="chip">كارت ' + (d.i + 1) + ' من ' + d.deck.length + '</span>' +
     '<span class="chip">' + esc(c.k) + '</span></div>' +
     '<div class="drill-card"><div class="drill-q">' + esc(c.q) + '</div>';
   if (d.shown) {

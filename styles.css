@@ -316,3 +316,8 @@ i.good{background:var(--good)} i.mid{background:var(--mid)} i.low{background:var
   border-radius:12px;padding:14px;margin-top:8px;font-size:15px;min-height:48px;color:inherit}
 .opt.right{background:#e8f4ee;border-color:#3d8b6a;font-weight:700}
 .opt.wrong{background:#fdecea;border-color:#c0503f}
+
+/* شرح الاختيارات الغلط في بنك الأسئلة */
+.wx-box{margin:10px 0 6px;padding-top:10px;border-top:1px solid var(--hair)}
+.wx-line{font-size:13.5px;line-height:1.85;color:#4a5a52;margin-bottom:6px}
+.wx-line b{color:#8a3b2e;font-weight:700}

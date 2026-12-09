@@ -321,3 +321,6 @@ i.good{background:var(--good)} i.mid{background:var(--mid)} i.low{background:var
 .wx-box{margin:10px 0 6px;padding-top:10px;border-top:1px solid var(--hair)}
 .wx-line{font-size:13.5px;line-height:1.85;color:#4a5a52;margin-bottom:6px}
 .wx-line b{color:#8a3b2e;font-weight:700}
+
+/* اختيار الطالب في ورقة الامتحان */
+.opt.sel{background:#eaf1ee;border-color:#3d8b6b;font-weight:700}

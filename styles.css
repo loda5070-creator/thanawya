@@ -266,4 +266,5 @@ i.good{background:var(--good)} i.mid{background:var(--mid)} i.low{background:var
 .ask-ans{font-size:16.5px;line-height:1.85}
 .ask-ans b{font-weight:800}
 
-.hero-sub{font-size:13.5px;color:var(--muted);margin-top:2px;line-height:1.5}
+.hero-sub{font-size:13px;color:rgba(255,255,255,.82);margin-top:3px;line-height:1.5}
+.hero .chip{font-size:12.5px;padding:5px 10px;white-space:nowrap}

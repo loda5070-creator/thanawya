@@ -1032,14 +1032,32 @@ function quizPrompt(name, n) {
 }
 
 function parseQuiz(txt) {
-  const t = String(txt || '');
+  let t = String(txt || '').replace(/```json/gi, '').replace(/```/g, '');
   const a = t.indexOf('['), b = t.lastIndexOf(']');
   if (a < 0 || b <= a) return [];
   let arr;
-  try { arr = JSON.parse(t.slice(a, b + 1)); } catch (e) { return []; }
+  try { arr = JSON.parse(t.slice(a, b + 1)); } catch (e) {
+    /* محاولة تانية: نشيل الفواصل الزايدة اللي بتكسر JSON */
+    try { arr = JSON.parse(t.slice(a, b + 1).replace(/,\s*([}\]])/g, '$1')); } catch (e2) { return []; }
+  }
   if (!Array.isArray(arr)) return [];
-  return arr.filter((x) => x && x.q && Array.isArray(x.options) && x.options.length >= 2 && typeof x.answer === 'number')
-    .map((x) => ({ q: String(x.q), options: x.options.slice(0, 4).map(String), answer: Number(x.answer), trap: String(x.trap || '') }));
+  const out = [];
+  arr.forEach((x) => {
+    if (!x || !x.q) return;
+    const opts = x.options || x.choices;
+    if (!Array.isArray(opts) || opts.length < 2) return;
+    const options = opts.slice(0, 4).map(String);
+    let ans = x.answer != null ? x.answer : x.correct;
+    if (typeof ans === 'string') {
+      const v = ans.trim();
+      if (/^[0-3]$/.test(v)) ans = Number(v);
+      else if (/^[a-dA-D]$/.test(v)) ans = 'abcd'.indexOf(v.toLowerCase());
+      else { const k = options.findIndex((o) => o.trim() === v); ans = k; }
+    }
+    if (typeof ans !== 'number' || isNaN(ans) || ans < 0 || ans >= options.length) return;
+    out.push({ q: String(x.q), options: options, answer: Math.round(ans), trap: String(x.trap || x.why || '') });
+  });
+  return out;
 }
 
 function quizStart() {

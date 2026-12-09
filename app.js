@@ -577,7 +577,7 @@ function defaultState() {
 
 let state = defaultState();
 const blankAsk = () => ({ subjectId: null, q: '', answer: '', busy: false, err: '', hint: '', lastKind: 'go', history: [] });
-let ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false, ask: blankAsk() };
+let ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false, ask: blankAsk(), quiz: { items: [], picks: {}, busy: false, graded: false, err: '', subjectId: null } };
 let helpShown = false;
 
 function load() {
@@ -1018,6 +1018,103 @@ function refCard(name) {
     '<p class="tiny">الأرقام دي من التطبيق نفسه، من أوراق رسمية — مش من كلام المدرس.</p></div>';
 }
 
+
+/* ---------------- اختبرني: 3 أسئلة على نمط الامتحان + تصحيح فوري ----------------
+   طلب واحد بس بيرجع JSON، والتصحيح بيحصل على الجهاز (مفيش طلب تاني = مفيش استهلاك زيادة). */
+const blankQuiz = () => ({ items: [], picks: {}, busy: false, graded: false, err: '', subjectId: null });
+
+function quizPrompt(name, n) {
+  return 'انت بتجهز ' + n + ' أسئلة اختيار من متعدد على نمط امتحان الثانوية العامة المصرية في مادة ' + name + '.\n' +
+    'اعتمد على المرجع ده (الأنماط والفخاخ):\n' + (examBrief(name) || 'مفيش مرجع محفوظ، التزم المنهج.') + '\n' +
+    'رجّع JSON بس، من غير أي كلمة قبله أو بعده، بالشكل ده بالظبط:\n' +
+    '[{"q":"نص السؤال","options":["اختيار1","اختيار2","اختيار3","اختيار4"],"answer":0,"trap":"الفخ في السؤال ده في جملة واحدة"}]\n' +
+    'قواعد: 4 اختيارات لكل سؤال، answer رقم الاختيار الصح من 0 لـ3، الأسئلة من أنماط المرجع، وممنوع أي رقم سؤال أو سنة في نص السؤال.';
+}
+
+function parseQuiz(txt) {
+  const t = String(txt || '');
+  const a = t.indexOf('['), b = t.lastIndexOf(']');
+  if (a < 0 || b <= a) return [];
+  let arr;
+  try { arr = JSON.parse(t.slice(a, b + 1)); } catch (e) { return []; }
+  if (!Array.isArray(arr)) return [];
+  return arr.filter((x) => x && x.q && Array.isArray(x.options) && x.options.length >= 2 && typeof x.answer === 'number')
+    .map((x) => ({ q: String(x.q), options: x.options.slice(0, 4).map(String), answer: Number(x.answer), trap: String(x.trap || '') }));
+}
+
+function quizStart() {
+  const q = ui.quiz;
+  if (q.busy) return;
+  const name = (subById(q.subjectId || ui.ask.subjectId) || {}).name || 'مادة';
+  q.busy = true; q.err = ''; q.items = []; q.picks = {}; q.graded = false;
+  render();
+  const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const killer = ctl ? setTimeout(() => ctl.abort(), 65000) : null;
+  fetch((state.settings.aiUrl || '').trim() || TEACH_ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: TEACH_MODEL, messages: [{ role: 'system', content: quizPrompt(name, 3) }, { role: 'user', content: 'جهز الأسئلة دلوقتي.' }] }),
+    signal: ctl ? ctl.signal : undefined
+  })
+    .then((r) => r.text().then((t) => ({ ok: r.ok, status: r.status, t: t })))
+    .then((res) => {
+      clearTimeout(killer);
+      q.busy = false;
+      if (!res.ok) { q.err = 'مش عارف أجهز الأسئلة دلوقتي. جرب تاني بعد دقيقة.'; render(); return; }
+      const items = parseQuiz(res.t);
+      if (!items.length) { q.err = 'الأسئلة رجعت مش مفهومة. جرب تاني.'; render(); return; }
+      q.items = items.slice(0, 3);
+      render();
+    })
+    .catch(() => { clearTimeout(killer); q.busy = false; q.err = 'مش عارف أجهز الأسئلة. اتأكد من النت وجرب تاني.'; render(); });
+}
+
+function viewQuiz() {
+  const q = ui.quiz;
+  const name = (subById(q.subjectId || ui.ask.subjectId) || {}).name || 'مادة';
+  let html = '<button class="back-btn" data-act="goto" data-view="teacher">رجوع للمدرس</button>';
+  html += '<div class="hero"><div class="hero-top"><div><div class="hero-date">اختبار قصير</div>' +
+    '<div class="hero-title">' + esc(name) + '</div>' +
+    '<div class="hero-sub">3 أسئلة على نمط الامتحان، من غير مساعدة</div></div></div></div>';
+
+  if (q.busy) html += '<div class="card" style="margin-top:12px"><p class="muted">بجهز الأسئلة…</p></div>';
+  if (q.err) html += '<div class="note" style="margin-top:12px"><div>' + esc(q.err) + '</div></div>';
+  if (q.err && !q.busy) html += '<button class="btn ghost wide" data-act="quiz-start" type="button">جرب تاني</button>';
+
+  if (!q.items.length && !q.busy) {
+    html += '<button class="big-btn" data-act="quiz-start" type="button">ابدأ الاختبار</button>';
+  }
+
+  if (q.items.length) {
+    q.items.forEach((it, i) => {
+      const picked = q.picks[i];
+      html += '<div class="card q-card" style="margin-top:12px"><div class="q-num">سؤال ' + (i + 1) + '</div>' +
+        '<p class="q-text">' + esc(it.q) + '</p>' +
+        it.options.map((o, j) => {
+          let cls = 'q-opt';
+          if (q.graded && j === it.answer) cls += ' ok';
+          else if (q.graded && picked === j) cls += ' bad';
+          else if (picked === j) cls += ' on';
+          return '<button class="' + cls + '" data-act="quiz-pick" data-i="' + i + '" data-o="' + j + '" type="button">' + esc(o) + '</button>';
+        }).join('') +
+        (q.graded ? '<div class="q-why">' + (picked === it.answer ? 'صح ✓' : 'الإجابة الصح: ' + esc(it.options[it.answer])) +
+          (it.trap ? '<br><span class="small muted">الفخ: ' + esc(it.trap) + '</span>' : '') + '</div>' : '') +
+        '</div>';
+    });
+    if (!q.graded) {
+      const answered = Object.keys(q.picks).length;
+      html += '<button class="big-btn" data-act="quiz-grade" type="button">صحح (' + answered + '/' + q.items.length + ')</button>';
+    } else {
+      const score = q.items.filter((it, i) => q.picks[i] === it.answer).length;
+      html += '<div class="note" style="margin-top:12px"><div><b>نتيجتك: ' + score + ' من ' + q.items.length + '</b>' +
+        (score === q.items.length ? ' — تمام، كده السؤال ده مش هيوقعك.' : ' — بص على الفخاخ اللي فوق، دي اللي بتضيع الدرجات.') + '</div></div>';
+      html += '<button class="btn ghost wide" data-act="quiz-start" type="button">اختبار تاني</button>';
+      html += '<button class="btn ghost wide" data-act="ask-from-quiz" type="button">مش فاهم حاجة؟ اسأل المدرس</button>';
+    }
+  }
+  return html;
+}
+
 function viewTeacher() {
   const a = ui.ask;
   const subs = state.subjects;
@@ -1036,6 +1133,7 @@ function viewTeacher() {
     '<label class="small muted" for="askq">سؤالك</label>' +
     '<textarea id="askq" class="ask-in" data-act="ask-q" rows="3" placeholder="مثال: مش فاهم الفرق بين الوسيط والربيع التاني">' + esc(a.q) + '</textarea>' +
     '<button class="big-btn" data-act="ask-go" type="button"' + (a.busy ? ' disabled' : '') + '>' + (a.busy ? 'بيفكر…' : 'اشرحلي') + '</button>' +
+    '<button class="btn ghost wide" data-act="quiz-start" type="button">اختبرني على المادة دي (3 أسئلة)</button>' +
     '<p class="tiny">الشرح محتاج نت. بصمة الامتحان والفخاخ شغالين أوفلاين عادي.</p></div>';
 
   if (a.err) html += '<div class="note" style="margin-top:12px"><div>' + esc(a.err) + '</div></div>';
@@ -1095,6 +1193,7 @@ function render() {
   else if (ui.view === 'revision') v.innerHTML = viewRevision();
   else if (ui.view === 'exam') v.innerHTML = viewExam();
   else if (ui.view === 'teacher') v.innerHTML = viewTeacher();
+  else if (ui.view === 'quiz') v.innerHTML = viewQuiz();
   else v.innerHTML = viewSubjects();
 }
 
@@ -1527,6 +1626,21 @@ function bind() {
     if (act === 'ask-simpler') { askTeacher('simpler'); return; }
     if (act === 'ask-new') { askTeacher('new'); return; }
     if (act === 'ask-retry') { askTeacher(ui.ask.lastKind || 'go'); return; }
+    if (act === 'quiz-start') {
+      if (!ui.quiz.subjectId) ui.quiz.subjectId = ui.ask.subjectId;
+      quizStart(); return;
+    }
+    if (act === 'quiz-pick') {
+      const i = Number(btn.dataset.i), o = Number(btn.dataset.o);
+      if (ui.quiz.graded) return;
+      ui.quiz.picks[i] = o;
+      render(); return;
+    }
+    if (act === 'quiz-grade') {
+      if (!Object.keys(ui.quiz.picks).length) { toast('جاوب على سؤال واحد على الأقل'); return; }
+      ui.quiz.graded = true; render(); return;
+    }
+    if (act === 'ask-from-quiz') { ui.ask = blankAsk(); ui.ask.subjectId = ui.quiz.subjectId; ui.view = 'teacher'; render(); return; }
     if (act === 'ai-test') { testAiUrl(); return; }
     if (act === 'exam') { ui.examSubject = btn.dataset.subject; ui.view = 'exam'; render(); return; }
     if (act === 'planmore') { ui.planAll = !ui.planAll; render(); return; }
@@ -1578,7 +1692,7 @@ function bind() {
       if (confirm('هتمسح كل البيانات وتبدأ من جديد؟')) {
         localStorage.removeItem(KEY);
         state = defaultState();
-        ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false, ask: blankAsk() };
+        ui = { view: 'today', step: 'year', planAll: false, timerSubject: null, examSubject: null, rescheduled: false, ask: blankAsk(), quiz: { items: [], picks: {}, busy: false, graded: false, err: '', subjectId: null } };
         render();
       }
       return;

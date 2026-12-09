@@ -576,6 +576,7 @@ function defaultState() {
     cache: {},
     quizCache: {},
     drill: null,
+    bank: null,
     ready: false,
     helpSeen: false
   };
@@ -1065,6 +1066,91 @@ function refCard(name) {
 
 
 
+
+/* ---------------- بنك الأسئلة الثابت: من غير نت خالص ----------------
+   كل سؤال هنا إجابته منصوص عليها في بصمة الامتحان بتاعتنا (نمط أو فخ موثّق)،
+   ومكتوب معاه من فين جت الإجابة. مفيش سؤال بيتألف من غير مرجع. */
+const BANK = {
+  'الإحصاء': [
+    { q: 'الربيع الثاني في أي مجموعة بيانات هو نفسه…', o: ['الوسيط', 'الربيع الأول', 'الربيع الثالث', 'المنوال'], a: 0, why: 'الربيع الثاني = الوسيط، وهو اللي بيفصل النص الأعلى عن النص الأدنى بعد الترتيب.', src: 'بصمة الإحصاء — فخ «الربيع الثاني هو الوسيط نفسه» (س6 وس22)' },
+    { q: 'في التمثيل بالساق والأوراق، المفتاح 2|6 = 26 معناه إن الساق 2 والورقة 6 تمثل القيمة…', o: ['26', '2.6', '62', '206'], a: 0, why: 'المفتاح بيقول القيمة كاملة: 2|6 معناها 26، مش 2.6 ولا 62.', src: 'بصمة الإحصاء — فخ «مفتاح التمثيل بالساق والأوراق» (س7 وس22)' },
+    { q: 'الانحراف المعياري للتقدير بيتحسب إزاي؟', o: ['σ ÷ جذر ن', 'σ ÷ ن', 'σ لوحده', 'جذر ن ÷ σ'], a: 0, why: 'الانحراف المعياري للتقدير = σ ÷ جذر ن. القسمة على ن أو استخدام σ لوحده غلط.', src: 'بصمة الإحصاء — فخ «الانحراف المعياري للتقدير» (س9)' },
+    { q: 'لو σ = 14 و ن = 196، فالانحراف المعياري للتقدير =', o: ['1', '14', '0.07', '196'], a: 0, why: 'جذر 196 = 14، و14 ÷ 14 = 1.', src: 'بصمة الإحصاء — نفس الفخ بأرقام الورقة (س9)' },
+    { q: 'الدرجة المعيارية ك لأي قيمة س هي…', o: ['(س − μ) ÷ σ', '(μ − س) ÷ σ', 'س ÷ σ', 'σ ÷ س'], a: 0, why: 'ك = (س − μ) ÷ σ. وبعد كده لو المطلوب القيمة من ك، بتضرب ك × σ وتجمع μ.', src: 'بصمة الإحصاء — فخ «الدرجة المعيارية خطوتين» (س1)' },
+    { q: 'في التوزيع الطبيعي، لو ل(س ≥ 18) = 0.63، فإن ل(س < 18) =', o: ['0.37', '0.63', '0.5', '1.63'], a: 0, why: 'المساحة الكلية 1، فالمطلوب 1 − 0.63 = 0.37 قبل ما تدخل الجدول.', src: 'بصمة الإحصاء — فخ «المساحة الكبيرة في التوزيع الطبيعي» (س10)' },
+    { q: 'الاحتمال الشرطي ل(أ|ب) بيساوي…', o: ['ل(أ∩ب) ÷ ل(ب)', 'ل(أ∩ب) ÷ ل(أ)', 'ل(أ) ÷ ل(ب)', 'ل(أ∪ب) ÷ ل(ب)'], a: 0, why: 'المقام هو احتمال الحدث الشرطي نفسه، مش فضاء العينة الكلي.', src: 'بصمة الإحصاء — فخ «الاحتمال الشرطي: المقام هو الشرط» (س15 وس33)' },
+    { q: 'في شكل الانتشار، لو كل النقط واقعة على خط مستقيم بالظبط، نوع الارتباط…', o: ['طردي تام', 'طردي', 'ضعيف', 'تام عكسي'], a: 0, why: 'الوقوع التام على خط مستقيم = ارتباط تام. كلمة «طردي» لوحدها إجابة مغرية بس مش دقيقة.', src: 'بصمة الإحصاء — فخ «شكل الانتشار: طردي تام مش طردي» (س3)' }
+  ],
+  'اللغة العربية': [
+    { q: 'الجملة الفعلية اللي بتيجي بعد نكرة إعرابها…', o: ['نعت', 'خبر', 'حال', 'مفعول به'], a: 0, why: 'الجملة بعد النكرة نعت، مش خبر ولا حال، حتى لو كانت فعلية.', src: 'بصمة العربي — فخ «جملة بعد نكرة = نعت» (2026 و2024 و2023)' },
+    { q: 'الممنوع من الصرف بيتجر بالفتحة بشرط…', o: ['إنه يكون من غير أل ومن غير إضافة', 'إنه يكون معرفة', 'إنه يكون مضافًا', 'إنه يكون جمع مؤنث سالم'], a: 0, why: 'لو دخلت عليه أل أو الإضافة بيترجع للكسر، زي (قضايا) و(معاني) في نفس السؤال.', src: 'بصمة العربي — فخ «الإضافة بتمنع الفتحة» (2026)' },
+    { q: 'فاء السببية بتنصب الفعل المضارع بعدها بشرط إن اللي قبلها…', o: ['طلب: أمر أو نهي أو تمني', 'نفي', 'استفهام', 'أداة شرط'], a: 0, why: '(متى تفعلون الخير فتجدوا) مش طلب، فالفاء مش سببية والفعل مش منصوب.', src: 'بصمة العربي — فخ «فاء السببية مش بعد طلب» (2026)' },
+    { q: '«يا رفاقُ» نوع المنادى وإعرابه…', o: ['نكرة مقصودة مبنية على الضم في محل نصب', 'مضاف منصوب', 'نكرة غير مقصودة منصوبة', 'علم مفرد مبني على الضم'], a: 0, why: 'ولو دخلت ياء المتكلم: «يا رفاقي» تبقى مضاف منصوب. القاعدة عامة.', src: 'بصمة العربي — فخ «المنادى النكرة المقصودة»' },
+    { q: 'التعجب من الفعل المبني للمجهول (نُحِبُّ) يكون بـ…', o: ['أحبِبْ بالأوفياء', 'ما أحبَّ', 'ما أحبَبْ', 'أحبِبْهُ'], a: 0, why: 'الفعل المبني للمجهول بيتعجب منه بالصيغة (أفعِلْ بِـ)، مش بـ(ما أفعلَ).', src: 'بصمة العربي — فخ «التعجب من المبني للمجهول» (2026)' },
+    { q: 'بعد اسم الفعل (حذار) المصدر المؤول إعرابه…', o: ['مفعول به', 'مضاف إليه', 'فاعل', 'مبتدأ'], a: 0, why: 'اسم الفعل بيعمل عمل الفعل، فالمصدر المؤول بعده مفعول به مش مضاف إليه.', src: 'بصمة العربي — فخ «اسم الفعل + المصدر المؤول» (2026)' }
+  ]
+};
+
+function bankSubjects() {
+  return state.subjects.filter((s) => (BANK[s.name] || []).length);
+}
+
+function bankStart(subjectId) {
+  const s = subById(subjectId);
+  const deck = (s && BANK[s.name]) || [];
+  if (!deck.length) { toast('مفيش أسئلة للمادة دي لسه'); return; }
+  ui.bank = { subjectId: subjectId, i: 0, pick: -1, right: 0, wrong: [] };
+  ui.view = 'bank';
+  save(); render();
+}
+
+function viewBank() {
+  const b = ui.bank;
+  const subs = bankSubjects();
+  if (!b) {
+    let html = '<div class="hero"><div class="hero-top"><div><div class="hero-date">بنك الأسئلة</div>' +
+      '<div class="hero-title">اختبر نفسك من غير نت</div>' +
+      '<div class="hero-sub">أسئلة إجاباتها من بصمة امتحان مادتك</div></div></div></div>';
+    if (!subs.length) return html + '<div class="card"><p class="muted">مفيش أسئلة متاحة للمواد اللي عندك لسه.</p></div>';
+    html += '<div class="card"><div class="small muted" style="margin-bottom:8px">اختار المادة</div><div class="chips">' +
+      subs.map((s) => '<button class="chip2" data-act="bank-subj" data-id="' + s.id + '" type="button">' + esc(s.name) + ' (' + BANK[s.name].length + ')</button>').join('') +
+      '</div></div>';
+    return html;
+  }
+  const deck = b.deck || BANK[(subById(b.subjectId) || {}).name] || [];
+  if (b.i >= deck.length) {
+    const total = deck.length;
+    const pct = Math.round((b.right / total) * 100);
+    return '<div class="hero"><div class="hero-top"><div><div class="hero-date">خلصت</div>' +
+      '<div class="hero-title">' + esc((subById(b.subjectId) || {}).name || '') + '</div></div></div></div>' +
+      '<div class="card" style="margin-top:12px">' +
+      '<div class="row"><span class="row-k">إجابات صح</span><span class="row-v">' + b.right + ' من ' + total + '</span></div>' +
+      '<div class="row total"><span class="row-k">النسبة</span><span class="row-v">' + pct + '%</span></div></div>' +
+      (b.wrong.length ? '<button class="big-btn" data-act="bank-wrong" type="button">عيد اللي غلطت فيه (' + b.wrong.length + ')</button>' : '') +
+      '<button class="btn ghost wide" data-act="bank-again" type="button">ابدأ من الأول</button>' +
+      '<button class="btn ghost wide" data-act="bank-exit" type="button">بنك الأسئلة</button>';
+  }
+  const it = deck[b.i];
+  let html = '<div class="drill-top"><span class="chip">سؤال ' + (b.i + 1) + ' من ' + deck.length + '</span>' +
+    '<span class="chip">صح: ' + b.right + '</span></div>' +
+    '<div class="drill-card"><div class="drill-q">' + esc(it.q) + '</div>';
+  it.o.forEach((o, j) => {
+    let cls = 'opt';
+    if (b.pick >= 0) {
+      if (j === it.a) cls += ' right';
+      else if (j === b.pick) cls += ' wrong';
+    }
+    html += '<button class="' + cls + '" data-act="bank-pick" data-i="' + b.i + '" data-o="' + j + '" type="button">' + esc(o) + '</button>';
+  });
+  if (b.pick >= 0) {
+    html += '<div class="drill-a">' + esc(it.why) + '</div>' +
+      '<div class="small muted">من المرجع: ' + esc(it.src) + '</div>' +
+      '<button class="big-btn" data-act="bank-next" type="button" style="margin-top:10px">' + (b.i + 1 === deck.length ? 'خلص' : 'السؤال اللي بعده') + '</button>';
+  }
+  html += '</div>';
+  return html;
+}
+
 /* ---------------- كروت المراجعة: من غير نت خالص ----------------
    كل كارت مبني من بيانات بصمة الامتحان نفسها (الأنماط والفخاخ) اللي في التطبيق،
    فمفيش محتوى جديد بيتألف هنا. الطالب بيقيّم نفسه: عرفتها / مش عارف. */
@@ -1410,6 +1496,7 @@ function render() {
   else if (ui.view === 'quiz') v.innerHTML = viewQuiz();
   else if (ui.view === 'exmode') v.innerHTML = viewExamMode();
   else if (ui.view === 'drill') v.innerHTML = viewDrill();
+  else if (ui.view === 'bank') v.innerHTML = viewBank();
   else if (ui.view === 'aigate') v.innerHTML = viewAiGate();
   else v.innerHTML = viewSubjects();
   if (ui.view === 'exmode' && state.exam) {
@@ -1728,6 +1815,7 @@ function viewExam() {
   if (ex.caveat) html += '<div class="note"><div>' + esc(ex.caveat) + '</div></div>';
   html += '<button class="btn ghost wide" data-act="ask-from-exam" data-id="' + s.id + '" type="button">مش فاهم حاجة؟ اسأل المدرس</button>' +
     '<button class="btn ghost wide" data-act="exam-start" data-id="' + s.id + '" type="button">جو الامتحان (' + examMinutes(ex) + ' دقيقة بعداد)</button>' +
+    ((BANK[s.name] || []).length ? '<button class="btn ghost wide" data-act="bank-subj" data-id="' + s.id + '" type="button">بنك الأسئلة (' + BANK[s.name].length + ' سؤال من غير نت)</button>' : '') +
     '<button class="btn ghost wide" data-act="drill-start" data-id="' + s.id + '" type="button">كروت المراجعة (من غير نت)</button>' +
     '<div style="height:70px"></div>' +
     '<button class="fab-ask" data-act="ask-here" type="button">اسأل المدرس</button>';
@@ -1908,6 +1996,24 @@ function bind() {
       toast('تمام. بصمة الامتحان وكروت المراجعة شغالين من غير نت وشرحهم كامل. لو حبيت المدرس الحي، خلي حد كبير يفعّله معاك.');
       render(); return;
     }
+    if (act === 'bank-subj') { bankStart(btn.dataset.id); return; }
+    if (act === 'bank-pick') {
+      if (!ui.bank || ui.bank.pick >= 0) return;
+      const deck = BANK[(subById(ui.bank.subjectId) || {}).name] || [];
+      const it = deck[ui.bank.i];
+      const o = Number(btn.dataset.o);
+      ui.bank.pick = o;
+      if (o === it.a) ui.bank.right++; else ui.bank.wrong.push(it);
+      save(); render(); return;
+    }
+    if (act === 'bank-next') { ui.bank.i++; ui.bank.pick = -1; save(); render(); return; }
+    if (act === 'bank-again') { bankStart(ui.bank.subjectId); return; }
+    if (act === 'bank-wrong') {
+      const list = ui.bank.wrong.slice();
+      ui.bank = { subjectId: ui.bank.subjectId, i: 0, pick: -1, right: 0, wrong: [], deck: list };
+      save(); render(); return;
+    }
+    if (act === 'bank-exit') { ui.bank = null; save(); render(); return; }
     if (act === 'drill-start') { drillStart(btn.dataset.id); return; }
     if (act === 'drill-show') { ui.drill.shown = true; render(); return; }
     if (act === 'drill-known') {

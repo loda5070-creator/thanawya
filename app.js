@@ -527,8 +527,10 @@ const EXAM = {
   }
 };
 
+/* بصمات الامتحان دي متجمعة من أوراق تالتة ثانوي الرسمية بس (شعبة/نظام 2026).
+   أولى وتانية ثانوي ملهمش بصمة، ولو عرضنا عليهم أرقام تالتة يبقى بنضحك عليهم. */
 function examFor(name) {
-  if (!name) return null;
+  if (!name || state.year !== 3) return null;
   if (EXAM[name]) return EXAM[name];
   if (/رياضيات/.test(name)) return EXAM['الرياضيات'];
   if (/عربي|العربية/.test(name)) return EXAM['اللغة العربية'];
@@ -838,7 +840,7 @@ function askUse() {
 
 /* بصمة المادة نفسها بتتبعت كمرجع، عشان الشرح يمشي على اللي بيتكرر والفخاخ */
 function examBrief(name) {
-  const ex = EXAM[name];
+  const ex = examFor(name);
   if (!ex) return '';
   const pats = ex.patterns.map((p) => '- ' + p.t + ' (' + p.y.join('/') + '): ' + p.d).join('\n');
   const traps = ex.traps.map((t) => '- ' + t.t + ': ' + t.d).join('\n');
@@ -887,6 +889,12 @@ function askTeacher(kind) {
   const a = ui.ask;
   if (a.busy) return;
   if (kind === 'new') { ui.ask = blankAsk(); render(); return; }
+  if (kind !== 'simpler') {
+    /* لو الطالب كتب اسم مادة تانية في سؤاله، نستخدم بصمة المادة اللي سأل عنها فعلاً */
+    const q0 = String(a.q || '');
+    const hit = state.subjects.find((x) => q0.indexOf(x.name) > -1);
+    if (hit) a.subjectId = hit.id;
+  }
   const name = (subById(a.subjectId) || {}).name || 'مادة';
   if (kind === 'simpler') {
     if (!a.answer) return;
@@ -904,7 +912,6 @@ function askTeacher(kind) {
   }
   a.answer = kind === 'simpler' ? a.answer : '';
   a.busy = true;
-  askUse();
   render();
 
   const url = (state.settings.aiUrl || '').trim() || TEACH_ENDPOINT;
@@ -921,6 +928,7 @@ function askTeacher(kind) {
       }
       a.busy = false;
       if (out && String(out).trim()) {
+        askUse();
         a.answer = String(out).trim();
         a.history = a.history.concat([{ role: 'assistant', content: a.answer }]);
         a.err = '';
@@ -935,6 +943,15 @@ function askTeacher(kind) {
 /* الشرح بييجي نص عادي فيه **عريض** وسطور — بنعمله HTML آمن */
 function fmtAns(txt) {
   let s = esc(txt);
+  /* بعض الموديلات بترمي LaTeX خام. بنحوّله لنص عادي مقروء. */
+  s = s.replace(/\\\(|\\\)|\\\[|\\\]|\$/g, '');
+  s = s.replace(/\\d?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '($1) ÷ ($2)');
+  s = s.replace(/\\sqrt\s*\{([^{}]*)\}/g, '√($1)');
+  s = s.replace(/\\text\s*\{([^{}]*)\}/g, '$1');
+  s = s.replace(/\\times/g, '×').replace(/\\div/g, '÷').replace(/\\pm/g, '±').replace(/\\cdot/g, '×');
+  s = s.replace(/\\left|\\right|\\displaystyle/g, '');
+  s = s.replace(/\\[a-zA-Z]+/g, '');
+  s = s.replace(/[{}]/g, '');
   s = s.replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>');
   s = s.replace(/^\s*[-•]\s+/gm, '• ');
   /* الأرقام والمفاتيح في وسط كلام عربي بتتقلب بصريًا (2|6 بتتقري 6|2)،
@@ -1263,9 +1280,12 @@ function viewRevision() {
   state.subjects.forEach((s) => {
     const ex = examFor(s.name);
     if (!ex) {
+      const why = state.year !== 3
+        ? 'بصمة الامتحان متجمعة من أوراق تالتة ثانوي الرسمية. لما توصل تالتة هتلاقيها هنا.'
+        : 'بصمة الامتحان بتتجهز للمادة دي: أنماط الأسئلة، الفخاخ، وتوزيع الدرجات من ورق امتحانات حقيقية.';
       html += '<div class="day rev">' +
         '<div class="day-h"><span class="day-d">' + esc(s.name) + '</span><span class="day-t">لسه</span></div>' +
-        '<p class="muted small">بصمة الامتحان بتتجهز للمادة دي: أنماط الأسئلة، الفخاخ، وتوزيع الدرجات من ورق امتحانات حقيقية.</p></div>';
+        '<p class="muted small">' + why + '</p></div>';
       return;
     }
     html += '<div class="day rev">' +
@@ -1280,7 +1300,10 @@ function viewRevision() {
 function viewExam() {
   const s = state.subjects.find((x) => x.id === ui.examSubject) || state.subjects[0];
   const ex = s && examFor(s.name);
-  if (!ex) return '<div class="card"><p class="muted">مفيش محتوى للمادة دي لسه.</p></div>';
+  if (!ex) return '<button class="back-btn" data-act="goto" data-view="revision">رجوع للمراجعة</button>' +
+    '<div class="card"><p class="muted">' + (state.year !== 3
+      ? 'بصمة الامتحان متجمعة من أوراق تالتة ثانوي الرسمية، فهي مش متاحة لسنتك دلوقتي.'
+      : 'مفيش بصمة للمادة دي لسه.') + '</p></div>';
   let html = '<button class="back-btn" data-act="goto" data-view="revision">رجوع للمراجعة</button>';
   html += '<div class="ex-head"><div class="ex-big">' + ex.total + '</div><div><b>' + esc(s.name) + '</b>' +
     '<div class="small muted">' + esc(ex.spec) + '</div></div></div>';

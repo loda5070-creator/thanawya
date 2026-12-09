@@ -528,12 +528,39 @@ const EXAM = {
 
 /* بصمات الامتحان دي متجمعة من أوراق تالتة ثانوي الرسمية بس (شعبة/نظام 2026).
    أولى وتانية ثانوي ملهمش بصمة، ولو عرضنا عليهم أرقام تالتة يبقى بنضحك عليهم. */
+/* اسم المادة في الواجهة مش دايمًا زي اسمها في ملف الدروس أو في البصمة
+   (المادة اسمها في الواجهة «اللغة الأجنبية الأولى» وفي content.js «اللغة الإنجليزية»).
+   بنوحّد الاسم لمفتاح واحد قبل أي بحث، عشان المادة تلاقي محتواها مهما اتسمّت. */
+const SUBJ_CANON = [
+  [/انجليزي|english|اجنبيه الاولي|اجنبيه اولي|foreign/, 'en1'],
+  [/عربي|العربيه/, 'ar'],
+  [/تاريخ|history/, 'hist'],
+  [/جغراف|geograph/, 'geo'],
+  [/احصا|statist/, 'stat'],
+  [/رياض|math/, 'math'],
+  [/فيزي|physic/, 'phys'],
+  [/كيمي|chem/, 'chem'],
+  [/احياء|biol/, 'bio'],
+  [/فلسف|philos/, 'phil'],
+  [/نفس|psych/, 'psych'],
+  [/دين|relig/, 'rel'],
+  [/برمج|ذكاء اصطناعي|ict|program/, 'prog'],
+  [/متكامل/, 'sci'],
+  [/محاسب|account/, 'acc'],
+  [/ثقافه ماليه/, 'fin']
+];
+
+function canonName(n) {
+  const x = normAr(n);
+  for (let i = 0; i < SUBJ_CANON.length; i++) if (SUBJ_CANON[i][0].test(x)) return SUBJ_CANON[i][1];
+  return x;
+}
+
 function examFor(name) {
   if (!name || state.year !== 3) return null;
-  if (EXAM[name]) return EXAM[name];
-  if (/رياضيات/.test(name)) return EXAM['الرياضيات'];
-  if (/عربي|العربية/.test(name)) return EXAM['اللغة العربية'];
-  return null;
+  const k = canonName(name);
+  const key = Object.keys(EXAM).find((x) => canonName(x) === k);
+  return key ? EXAM[key] : null;
 }
 
 /* ---------------- أدوات ---------------- */
@@ -1232,7 +1259,11 @@ function shuffleBank(deck) {
 }
 
 function bankFor(name) {
-  return BANK[name] || [];
+  /* بنك الأسئلة كله متجمع من أوراق تالتة ثانوي، فمش بيتعرض لطالب أولى ولا تانية */
+  if (!name || state.year !== 3) return [];
+  const k = canonName(name);
+  const key = Object.keys(BANK).find((x) => canonName(x) === k);
+  return key ? BANK[key] : [];
 }
 
 function bankSubjects() {
@@ -1338,7 +1369,7 @@ function localExplain(q, name) {
     const sc = score(tp.t + ' ' + tp.d) * 1.25;
     if (sc > bs) { bs = sc; best = { kind: 'trap', t: tp }; }
   });
-  (BANK[name] || []).forEach((bq) => {
+  bankFor(name).forEach((bq) => {
     const sc = score(bq.q + ' ' + bq.why);
     if (sc > bs) { bs = sc; best = { kind: 'bank', b: bq }; }
   });
@@ -1355,7 +1386,7 @@ function localExplain(q, name) {
   } else {
     out = 'سؤال على النمط ده: ' + best.b.q + '\nالإجابة: ' + best.b.o[best.b.a] + '\nليه: ' + best.b.why;
   }
-  const qs = (BANK[name] || []).filter((bq) => bq !== (best.b || {})).slice(0, 2);
+  const qs = bankFor(name).filter((bq) => bq !== (best.b || {})).slice(0, 2);
   if (qs.length && best.kind !== 'bank') {
     out += '\n\nأسئلة على نفس النمط:';
     qs.forEach((bq) => { out += '\n• ' + bq.q + ' → ' + bq.o[bq.a]; });
@@ -1687,7 +1718,7 @@ function viewTeacher() {
     subs.map((s) => '<button class="chip2' + (s.id === a.subjectId ? ' on' : '') + '" data-act="ask-subj" data-id="' + s.id + '" type="button">' + esc(s.name) + '</button>').join('') +
     '</div></div>';
   const selS = subs.find((s) => s.id === a.subjectId);
-  if (selS && !examFor(selS.name) && !(BANK[selS.name] || []).length) {
+  if (selS && !examFor(selS.name) && !bankFor(selS.name).length) {
     html += '<div class="note" style="margin-top:10px"><div><b>' + esc(selS.name) + ': مفيش شرح جاهز للمادة دي عندنا لسه</b>' +
       '<p class="small muted">لسه مجمعناش أنماط وأسئلة المادة دي، فمفيش حاجة المدرس يشرحها من غير نت.</p></div></div>';
   }
@@ -2032,7 +2063,7 @@ function viewRevision() {
   state.subjects.forEach((s) => {
     const ex = examFor(s.name);
     if (!ex) {
-      const bq0 = (BANK[s.name] || []).length;
+      const bq0 = bankFor(s.name).length;
       const why = (state.year !== 3
         ? 'بصمة الامتحان متجمعة من أوراق تالتة ثانوي الرسمية. لما توصل تالتة هتلاقيها هنا.'
         : 'مفيش بصمة امتحان للمادة دي عندنا. مش من المواد اللي جمعنا أوراقها الرسمية، ومش بنخترع أرقام.') +
@@ -2050,7 +2081,7 @@ function viewRevision() {
   });
   if (bankSubjects().length) {
     let nb = 0;
-    bankSubjects().forEach((x) => { nb += (BANK[x.name] || []).length; });
+    bankSubjects().forEach((x) => { nb += bankFor(x.name).length; });
     html += '<h3 class="sec-title">بنك الأسئلة</h3><div class="card">' +
       '<p class="small muted">أسئلة اختيار من متعدد بإجاباتها وشرحها ومن المرجع، من غير نت.</p>' +
       '<button class="btn ghost wide" data-act="bank-open" type="button" style="margin-top:10px">افتح بنك الأسئلة (' + nb + ' سؤال)</button></div>';
@@ -2097,7 +2128,7 @@ function viewExam() {
   if (ex.caveat) html += '<div class="note"><div>' + esc(ex.caveat) + '</div></div>';
   html += '<button class="btn ghost wide" data-act="ask-from-exam" data-id="' + s.id + '" type="button">مش فاهم حاجة؟ اسأل المدرس</button>' +
     '<button class="btn ghost wide" data-act="exam-start" data-id="' + s.id + '" type="button">جو الامتحان (' + examMinutes(ex) + ' دقيقة بعداد)</button>' +
-    ((BANK[s.name] || []).length ? '<button class="btn ghost wide" data-act="bank-subj" data-id="' + s.id + '" type="button">بنك الأسئلة (' + BANK[s.name].length + ' سؤال من غير نت)</button>' : '') +
+    (bankFor(s.name).length ? '<button class="btn ghost wide" data-act="bank-subj" data-id="' + s.id + '" type="button">بنك الأسئلة (' + bankFor(s.name).length + ' سؤال من غير نت)</button>' : '') +
     '<button class="btn ghost wide" data-act="drill-start" data-id="' + s.id + '" type="button">كروت المراجعة (من غير نت)</button>' +
     '<div style="height:70px"></div>' +
     '<button class="fab-ask" data-act="ask-here" type="button">اسأل المدرس</button>';
@@ -2123,7 +2154,10 @@ function testAiUrl() {
 /* الدروس مربوطة بالسنة والمادة مع بعض: العربي في أولى غير العربي في تالتة. */
 function lessonsFor(name) {
   if (typeof LESSONS === 'undefined' || !state.year) return [];
-  return LESSONS[state.year + ':' + name] || [];
+  const pre = state.year + ':';
+  const k = canonName(name);
+  const key = Object.keys(LESSONS).find((x) => x.indexOf(pre) === 0 && canonName(x.slice(pre.length)) === k);
+  return key ? LESSONS[key] : [];
 }
 function viewLesson() {
   const L = ui.lesson || { subjectId: null, i: -1 };
@@ -2201,7 +2235,7 @@ function marksFor(name) {
 /* بنقول صريح إيه اللي عندنا للمادة وإيه اللي ناقص، بدل شاشة فاضية. */
 function subStatus(s) {
   const ex = examFor(s.name);
-  const bq = (BANK[s.name] || []).length;
+  const bq = bankFor(s.name).length;
   return (ex ? 'بصمة امتحان: ' + ex.total + ' درجة' : 'مفيش بصمة امتحان للمادة دي عندنا') +
     ' • ' + (bq ? bq + ' سؤال في بنك الأسئلة' : 'مفيش أسئلة للمادة دي عندنا');
 }

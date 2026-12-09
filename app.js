@@ -550,7 +550,9 @@ const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&':
 const AR_DATE = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
 const AR_SHORT = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { day: 'numeric', month: 'long' });
 const AR_WD = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'short' });
-const fmtDay = (d) => AR_DATE.format(d);
+/* التاريخ بالشكل اللي محمد بيستعمله: يوم الأسبوع ثم يوم/شهر بالأرقام */
+const DAY_AR = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const fmtDay = (d) => DAY_AR[d.getDay()] + ' ' + d.getDate() + '/' + (d.getMonth() + 1);
 const fmtShort = (d) => AR_SHORT.format(d);
 const fmtWd = (d) => AR_WD.format(d);
 const YEAR_NAME = { 1: 'أولى ثانوي', 2: 'تانية ثانوي', 3: 'تالتة ثانوي' };
@@ -1529,6 +1531,10 @@ function viewToday() {
       '<div class="s-main"><div class="s-name">' + esc(subById(it.subjectId).name) + '</div>' +
       '<div class="s-meta">' + it.minutes + ' دقيقة • ' + esc(it.focus) + (got ? ' • ذاكرت ' + got + ' د' : '') + '</div></div>' +
       '<button class="s-go" data-act="start" data-subject="' + it.subjectId + '">ابدأ</button></div>';
+    if (i < day.items.length - 1) {
+      html += '<div class="sess rest"><div class="s-main"><div class="s-name">راحة</div>' +
+        '<div class="s-meta">' + state.settings.brk + ' دقيقة • قوم اتمشى أو اشرب حاجة</div></div></div>';
+    }
   });
 
   html += '<h3 class="sec-title">إجمالي الأسبوع</h3>' + weekCard();
@@ -1782,6 +1788,12 @@ function viewSubjects() {
       ? '<button class="btn ghost wide" data-act="ai-off" type="button">اقفل المدرس الحي</button>'
       : '<button class="btn ghost wide" data-act="ai-gate" type="button">فعّل المدرس الحي (اختياري)</button>') + '</div>';
 
+  html += '<h3 class="sec-title">نسخة من بياناتك</h3><div class="card">' +
+    '<div class="small muted">خد نسخة فيها المواد ومواعيد الامتحانات والخطة والتقدم، واحتفظ بيها أو رجّعها على جهاز تاني.</div>' +
+    '<button class="btn ghost wide" data-act="exp" type="button" style="margin-top:10px">صدّر بياناتك</button>' +
+    '<label class="btn ghost wide" style="display:block;text-align:center;cursor:pointer;margin-top:8px">استورد من نسخة' +
+    '<input type="file" accept="application/json,.json" data-act="imp" style="display:none" /></label></div>';
+
   html += '<div style="margin-top:18px"><button class="btn ghost wide" data-act="reset">امسح كل البيانات وابدأ من جديد</button></div>';
   return html;
 }
@@ -1874,6 +1886,19 @@ function bind() {
     if (act === 'quiz-grade') {
       if (!Object.keys(ui.quiz.picks).length) { toast('جاوب على سؤال واحد على الأقل'); return; }
       ui.quiz.graded = true; render(); return;
+    }
+    if (act === 'exp') {
+      try {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'mozakrati-backup.json';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+        toast('اتصدّرت. هتلاقيها في التنزيلات.');
+      } catch (e) { toast('مش عارف أصدّر دلوقتي'); }
+      return;
     }
     if (act === 'ai-on') { state.settings.liveAi = true; save(); ui.view = 'teacher'; toast('اتفتح. لو حسّيت إن الشرح مش مناسب، اقفله من الإعدادات.'); render(); return; }
     if (act === 'ai-off') { state.settings.liveAi = false; save(); ui.view = 'aigate'; render(); return; }
@@ -1982,6 +2007,24 @@ function bind() {
     }
   });
 
+  document.addEventListener('change', (ev) => {
+    const t = ev.target;
+    if (t && t.dataset && t.dataset.act === 'imp' && t.files && t.files[0]) {
+      const rd = new FileReader();
+      rd.onload = () => {
+        try {
+          const obj = JSON.parse(String(rd.result));
+          if (!obj || !Array.isArray(obj.subjects)) { toast('الملف ده مش نسخة من التطبيق'); return; }
+          state = Object.assign(state, obj);
+          save();
+          ui.view = 'today';
+          render();
+          toast('رجعت بياناتك.');
+        } catch (e) { toast('الملف مش مقروء'); }
+      };
+      rd.readAsText(t.files[0]);
+    }
+  });
   document.addEventListener('input', (ev) => {
     const t = ev.target;
     const act = t.dataset && t.dataset.act;
